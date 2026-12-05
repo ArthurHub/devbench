@@ -61,14 +61,15 @@ build directory, so switching presets does not require clearing the cache.
 
 ```powershell
 git clone --recursive <your fork>
-$env:CommonLibF4Path = "C:\path\to\CommonLibF4"   # or leave it; extern/CommonLibF4 is a submodule
+$env:CommonLibF4Path = "C:\path\to\CommonLibF4VR"   # or leave it; extern/CommonLibF4VR is a submodule
 # Choose fallout4-vs2022 or fallout4-vs2026 for both commands.
 cmake --preset fallout4-vs2026
 cmake --build --preset fallout4-vs2026 --target devbench
 ```
 
-Needs the **VR-capable** [rollingrock/CommonLibF4](https://github.com/rollingrock/CommonLibF4);
-the upstream fork builds but cannot load in Fallout 4 VR. `vcpkg` supplies the rest.
+Needs [CommonLibF4VR](https://github.com/ArthurHub/CommonLibF4VR), built for every runtime at
+once (its cross build, `FALLOUT_CROSS_VR`). Only the types it switches at runtime have the
+right layout on both flat and VR; the rest keep one game's layout. `vcpkg` supplies the rest.
 
 For Ninja, use `fallout4-ninja` for both configure and build from the x64 developer
 shell for your chosen Visual Studio version. If switching that shell between versions,

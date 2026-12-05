@@ -10,7 +10,7 @@ Read first: [docs/MULTIGAME.md](docs/MULTIGAME.md) (why the core/platform split,
 
 Two build systems, one per game. `src/core/` is buildsystem-neutral and compiled by both.
 
-- **Fallout 4 / FO4VR**: CMake + vcpkg (`VCPKG_ROOT` must be set), needs the VR-capable rollingrock CommonLibF4 (`extern/CommonLibF4` submodule).
+- **Fallout 4 / FO4VR**: CMake + vcpkg (`VCPKG_ROOT` must be set), needs CommonLibF4VR (`extern/CommonLibF4VR` submodule), built for all runtimes at once (its cross build, `FALLOUT_CROSS_VR`): only the types it switches at runtime have the right layout on both flat and VR.
   ```
   cmake --preset fallout4-vs2026        # or fallout4-vs2022 / fallout4-ninja
   cmake --build --preset fallout4-vs2026 --target devbench

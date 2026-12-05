@@ -93,8 +93,8 @@ Fallout 4 support is four files:
 | `platform/fallout4/main.cpp`           |  ~120 | F4SE entry point                                          |
 
 One DLL covers Fallout 4 **and** Fallout 4 VR, the way CommonLibSSE-NG covers SE/AE/VR:
-CommonLibF4 (the [rollingrock fork](https://github.com/rollingrock/CommonLibF4), which is
-the VR-capable one) resolves per-runtime addresses at load.
+[CommonLibF4VR](https://github.com/ArthurHub/CommonLibF4VR), in its cross build, resolves
+per-runtime addresses at load.
 
 Default ports became per game **and** runtime, since two games can now be up at once:
 

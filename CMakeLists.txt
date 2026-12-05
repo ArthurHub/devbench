@@ -30,12 +30,12 @@ set_from_environment(Fallout4Path)
 if(NOT DEFINED CommonLibF4Path OR "${CommonLibF4Path}" STREQUAL "")
 	find_path(CommonLibF4Path
 		CommonLibF4/include/REL/Relocation.h
-		PATHS extern/CommonLibF4 external/CommonLibF4)
+		PATHS extern/CommonLibF4VR external/CommonLibF4VR)
 endif()
 if(NOT CommonLibF4Path OR "${CommonLibF4Path}" STREQUAL "CommonLibF4Path-NOTFOUND")
 	message(FATAL_ERROR
-		"CommonLibF4 not found. Set the CommonLibF4Path environment variable, or place a checkout at extern/CommonLibF4. "
-		"The VR-capable fork is https://github.com/rollingrock/CommonLibF4 — the upstream (flat-rim-only) one builds but cannot load in Fallout 4 VR.")
+		"CommonLibF4VR not found. Set the CommonLibF4Path environment variable, or init the extern/CommonLibF4VR submodule "
+		"(https://github.com/ArthurHub/CommonLibF4VR).")
 endif()
 
 if(PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
@@ -61,6 +61,14 @@ configure_file(
 )
 
 # ---- Dependencies ----
+# One DLL for every Fallout runtime: CommonLibF4VR's cross build (FALLOUT_CROSS_VR), old-gen
+# 1.10.163, next-gen 1.10.984, 1.11.x and VR 1.2.72 at once. Only the types it switches at
+# runtime (GetRuntimeData, RelocateMember) have the right layout on both flat and VR; the rest
+# keep one game's layout, so devbench reads a VR-only or flat-only field through those.
+set(ENABLE_FALLOUT_F4 ON CACHE BOOL "" FORCE)
+set(ENABLE_FALLOUT_NG ON CACHE BOOL "" FORCE)
+set(ENABLE_FALLOUT_AE ON CACHE BOOL "" FORCE)
+set(ENABLE_FALLOUT_VR ON CACHE BOOL "" FORCE)
 add_subdirectory(${CommonLibF4Path} CommonLibF4)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_path(STB_INCLUDE_DIRS "stb_image.h" REQUIRED)

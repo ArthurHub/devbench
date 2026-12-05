@@ -1,5 +1,5 @@
 # Reusable Fallout build: compiles devbench.dll for Fallout 4 / Fallout 4 VR
-# (one DLL for both) with the CMake fallout4-vs2026 preset, vcpkg and the extern/CommonLibF4 submodule, plus
+# (one DLL for all) with the CMake fallout4-vs2026 preset, vcpkg and the extern/CommonLibF4VR submodule, plus
 # the standalone devbench-bridge.exe, uploading each as its own artifact. Called by release-fallout.yaml.
 #
 # A file of its own rather than a job in _build.yaml: _build.yaml is upstream's (Skyrim, xmake) and stays as
@@ -50,7 +50,7 @@ jobs:
 
       # Only the two submodules the Fallout build uses; lib/commonlibsse-ng is Skyrim's and large.
       - name: Fetch Fallout submodules
-        run: git submodule update --init --depth 1 extern/CommonLibF4 lib/cpp-mcp
+        run: git submodule update --init --depth 1 extern/CommonLibF4VR lib/cpp-mcp
 
       # vcpkg resolves vcpkg.json's builtin-baseline from its own git history; the image's clone may predate it.
       - name: Make vcpkg's history contain the baseline
