@@ -785,7 +785,8 @@ irm $p -Method Post -ContentType application/json -Body '{"action":"drawWeapon",
 - **`weapon`** answers `{ drawn, weaponState, equipped }`. `weaponState` is `sheathed`,
   `wantToDraw`, `drawing`, `drawn`, `wantToSheathe` or `sheathing`. `drawn` is `weaponState`
   at `drawn` or later, what `GetWeaponMagicDrawn()` means, so it is true for drawn fists.
-  `equipped` is the weapon in hand as `{ name, formId }`, or `null` for none (fists); VR only.
+  `equipped` is the weapon in hand as `{ name, formId }`, or `null` for none (fists):
+  `Actor::GetCurrentWeapon` at equip index 0, through CommonLibF4VR on every runtime.
 - **`drawWeapon` / `sheatheWeapon`** call `Actor::DrawWeaponMagicHands(bool)`, the engine's
   own draw / sheathe (vtable slot `0xC9`; the player's is `0xF78D10` on 1.2.72, the call
   F4VRControlsConfig and ROCK use). It plays `ActionDraw` / `ActionSheath` and, when the graph

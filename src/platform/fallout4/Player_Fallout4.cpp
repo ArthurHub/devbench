@@ -747,18 +747,15 @@ namespace dvb
 		// header's 0C:01, so the VR read takes the bits itself. With the header's bits a settled
 		// state still answers GetWeaponMagicDrawn() correctly, but the six states do not decode.
 		//
-		// The equipped weapon is the Papyrus native Actor.GetEquippedWeapon (VR 0x140D790, the
-		// call F4VR-CommonFramework makes): it ignores its VM and stack arguments and answers
-		// the object in equip index 0 only when that is a weapon. VR's MiddleHighProcessData
-		// keeps equippedItems at +0x290, not the header's +0x288, so the array is not read here.
+		// The equipped weapon is Actor::GetCurrentWeapon's object at equip index 0, what Papyrus's
+		// Actor.GetEquippedWeapon answers and F4VR-CommonFramework reads. VR's
+		// MiddleHighProcessData keeps equippedItems at +0x290, not flat's +0x288, so the array is
+		// not read here.
 
 		constexpr std::uintptr_t kActorStateFlagsOffset = 0x0C;
 		constexpr std::uint32_t  kVRWeaponStateShift = 2;
 		constexpr std::uint32_t  kWeaponSheathed = 0;
 		constexpr std::uint32_t  kWeaponDrawn = 3;
-		constexpr std::uintptr_t kVRGetEquippedWeaponRVA = 0x140D790;
-		// push rbx; sub rsp,30h; mov rcx,r8: the native's first bytes on 1.2.72
-		constexpr std::uint8_t kVRGetEquippedWeaponProlog[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x49, 0x8B, 0xC8 };
 
 		/**
 		 * Main thread. The player's RE::WEAPON_STATE value, from the bits the running game uses.
@@ -780,19 +777,13 @@ namespace dvb
 		}
 
 		/**
-		 * Main thread, VR. The weapon in the player's equip index 0 as { name, formId }, null for
-		 * none (fists). The native is checked by its first bytes, so another runtime fails with
-		 * a diagnostic instead of calling into the wrong function.
+		 * Main thread. The weapon in the player's equip index 0 as { name, formId }, null for
+		 * none (fists).
 		 */
 		json EquippedWeaponJson(RE::PlayerCharacter& a_player)
 		{
-			const auto   address = REL::Module::get().base() + kVRGetEquippedWeaponRVA;
-			std::uint8_t prolog[sizeof(kVRGetEquippedWeaponProlog)]{};
-			if (!mem::SafeRead(reinterpret_cast<const void*>(address), prolog, sizeof(prolog)) ||
-				std::memcmp(prolog, kVRGetEquippedWeaponProlog, sizeof(prolog)) != 0)
-				throw ToolError(500, std::format("player weapon: Actor.GetEquippedWeapon at base+0x{:X} did not validate; this runtime is not the measured one", kVRGetEquippedWeaponRVA));
-			using GetEquippedWeapon_t = RE::TESObjectWEAP* (*)(void*, std::uint64_t, RE::Actor*, std::uint64_t);
-			auto* weapon = reinterpret_cast<GetEquippedWeapon_t>(address)(nullptr, 0, &a_player, 0);
+			const auto  current = a_player.GetCurrentWeapon(RE::BGSEquipIndex{ 0 });
+			const auto* weapon = current.object ? current.object->As<RE::TESObjectWEAP>() : nullptr;
 			if (!weapon)
 				return nullptr;
 			return json{ { "name", std::string{ RE::TESFullName::GetFullName(*weapon) } }, { "formId", std::format("0x{:08X}", weapon->GetFormID()) } };
@@ -800,15 +791,12 @@ namespace dvb
 
 		/**
 		 * Main thread. { drawn, weaponState, equipped }: drawn is weaponState >= drawn, what
-		 * GetWeaponMagicDrawn() means. `equipped` is VR only; flat has no measured read.
+		 * GetWeaponMagicDrawn() means.
 		 */
 		json WeaponJson(RE::PlayerCharacter& a_player)
 		{
 			const auto state = ReadWeaponState(a_player);
-			json       out{ { "drawn", state >= kWeaponDrawn }, { "weaponState", WeaponStateName(state) } };
-			if (REL::Module::IsVR())
-				out["equipped"] = EquippedWeaponJson(a_player);
-			return out;
+			return json{ { "drawn", state >= kWeaponDrawn }, { "weaponState", WeaponStateName(state) }, { "equipped", EquippedWeaponJson(a_player) } };
 		}
 
 		json HandleWeaponStatus()
@@ -946,7 +934,7 @@ namespace dvb
 			"so nothing was pressed). The exit gesture was measured with KabutoVR loaded. 'weapon' → { drawn, weaponState, "
 			"equipped }: weaponState is sheathed | wantToDraw | drawing | drawn | wantToSheathe | sheathing, drawn is weaponState "
 			">= drawn (what GetWeaponMagicDrawn means, so true for drawn fists), equipped is the weapon in hand as { name, formId } "
-			"or null for none (fists); equipped is VR only. 'drawWeapon' and 'sheatheWeapon' make the engine's own draw / sheathe "
+			"or null for none (fists). 'drawWeapon' and 'sheatheWeapon' make the engine's own draw / sheathe "
 			"call (Actor::DrawWeaponMagicHands), then wait (wait default true) until weaponState settles at drawn / sheathed or "
 			"timeoutMs passes. The engine ignores a call made just after the previous switch settled, so while the weapon is still "
 			"at rest the call is made again every 250 ms (`calls` counts them when more than one). "
