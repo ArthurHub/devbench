@@ -724,7 +724,7 @@ namespace dvb
 
 		/**
 		 * One tracking session. A task posted on devbench's main-thread queue samples and
-		 * posts itself again; the queue drains once per drawn frame (after Main::Swap) and a
+		 * posts itself again; the queue drains once per frame (on a Main::OnIdle call) and a
 		 * task posted during a drain waits for the next one, so it samples once per frame.
 		 * The root and every name are looked up again each frame, so a node that is replaced
 		 * or unloaded reads as absent rather than through a stale pointer.
@@ -847,7 +847,7 @@ namespace dvb
 		json TrackStart(const json& a_args)
 		{
 			if (!MainThread::ConfinedToMainThread())
-				throw ToolError(503, "nodes trackStart: needs devbench's own per-frame main-thread queue, which this runtime does not have (FO4VR 1.2.72 only)");
+				throw ToolError(503, "nodes trackStart: needs devbench's own per-frame main-thread queue, which this runtime does not have (FO4VR 1.2.72, flat 1.10.163, 1.10.984 and 1.11.240 only)");
 			std::string error;
 			auto        names = NodeRecordingLogic::ParseNodeNames(a_args.value("names", json()), error);
 			if (!names) {
@@ -1014,7 +1014,7 @@ namespace dvb
 			"(format devbench-node-frames-1, Skyrim record nodes' format: a header, then { frame, tMs, "
 			"nodes:[[tx,ty,tz, 9 rotation entries row by row, scale] | null] } per frame, frame = the "
 			"engine frame counter) and answers the summary plus path and dataPath (for files root='data'). "
-			"One track at a time; FO4VR 1.2.72 only (503 elsewhere). "
+			"One track at a time; FO4VR 1.2.72, flat 1.10.163, 1.10.984 and 1.11.240 only (503 elsewhere). "
 			"The framework's dump names work as root aliases: all_nodes→scene, skelly→player, "
 			"fp_skelly→firstPerson, pipboy→pipboyRootNIFOnlyNode.";
 		nodes.inputSchema = json{

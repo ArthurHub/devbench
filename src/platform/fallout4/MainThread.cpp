@@ -36,9 +36,12 @@ namespace
 	std::atomic<std::uint32_t> g_owner{ 0 };
 	std::atomic<std::uint64_t> g_offThreadRuns{ 0 };
 
-	// devbench's own main-thread queue, drained right after Main::OnIdle calls Main::Swap.
+	// devbench's own main-thread queue, drained after a call Main::OnIdle makes once a frame
+	// on the main thread: Main::Swap on VR, BGSDynamicPersistenceManager::DemoteQueuedActors
+	// on flat (CommonLibF4VR's VRHookSites::MainUpdateSwap / FlatHookSites::MainUpdateFrameTick).
 	//
-	// Neither F4SE VR queue stays on the main thread. Measured 2026-10-28, FO4VR 1.2.72,
+	// No F4SE queue stays on the main thread, flat or VR. Flat 1.11.240, 2026-12-05: through
+	// AddTask, 20 devbench tasks ran on three worker threads. Measured 2026-10-28, FO4VR 1.2.72,
 	// against cdb's thread 0: through AddTask, seven tasks ran on six threads; through
 	// AddUITask, all 43 tasks ran on six worker threads and not one on thread 0. F4SE VR
 	// drains AddTask from a detour on the ENTRY of MessageQueueProcessTask, so on every
@@ -51,31 +54,29 @@ namespace
 	// holds OnIdle's return address 0xD844C1 at the menu and in game), and draws and
 	// submits the frame, so draining after it runs tasks on thread 0 between frames.
 	//
-	// Exact-executable address, FO4VR 1.2.72 only (static scan and disassembly of
-	// Fallout4VR.exe: `mov rcx, rdi; call Main::Swap` at 0xD844BC, Swap = 0xD831F0, which
-	// takes rcx only and whose result the caller ignores). Checked before writing: it must
-	// still be a 5-byte call, or nothing is patched. Another runtime, or a mismatch, keeps
-	// F4SE's AddTask, and OffThreadRuns() then shows what that costs. The call is skipped
-	// in some states (a `test al,al; jne` guards it); tasks then wait for the next frame
-	// that draws.
-	constexpr std::uintptr_t kVrOnIdleSwapCall = 0xD844BC;
-	constexpr std::uintptr_t kVrMainSwap = 0xD831F0;
+	// The VR site is exact-executable, FO4VR 1.2.72 only (`mov rcx, rdi; call Main::Swap` at
+	// 0xD844BC, Swap = 0xD831F0, which takes rcx only and whose result the caller ignores).
+	// The call is skipped in some states (a `test al,al; jne` guards it); tasks then wait
+	// for the next frame that draws. The flat site runs behind the game-data-loaded gate,
+	// in menus and while paused, before the frame is drawn: tasks queued before the game
+	// data loads wait for it. Either is checked before writing: it must still be a 5-byte
+	// call, or nothing is patched, F4SE's AddTask stays, and OffThreadRuns() shows the cost.
 
-	// All four integer argument registers, passed through unchanged: Swap reads rcx only,
-	// but forwarding the rest costs nothing and depends on nothing.
-	using Swap_t = void (*)(void*, void*, void*, void*);
-	Swap_t            g_swapOriginal = nullptr;
+	// All four integer argument registers, passed through unchanged: both callees read rcx
+	// only, but forwarding the rest costs nothing and depends on nothing.
+	using FrameCall_t = void (*)(void*, void*, void*, void*);
+	FrameCall_t       g_frameCallOriginal = nullptr;
 	std::atomic<bool> g_ownQueue{ false };
 
 	std::mutex                         g_queueLock;
 	std::vector<std::function<void()>> g_queue;
 
-	// Replaces OnIdle's call: Swap first (the frame, and anything chained to this call),
-	// then devbench's tasks. Tasks queued while these run wait for the next frame, so a
-	// task that queues another cannot spin this loop.
-	void SwapHook(void* a_main, void* a_2, void* a_3, void* a_4)
+	// Replaces OnIdle's call: the original first (and anything chained to this call), then
+	// devbench's tasks. Tasks queued while these run wait for the next frame, so a task that
+	// queues another cannot spin this loop.
+	void DrainHook(void* a_rcx, void* a_2, void* a_3, void* a_4)
 	{
-		g_swapOriginal(a_main, a_2, a_3, a_4);
+		g_frameCallOriginal(a_rcx, a_2, a_3, a_4);
 		std::vector<std::function<void()>> batch;
 		{
 			const std::scoped_lock lock(g_queueLock);
@@ -107,37 +108,50 @@ namespace dvb::platform
 		dvb::dlog::info("devbench: main thread is {} (the thread F4SE loaded the plugin on)", ::GetCurrentThreadId());
 	}
 
-	// Installs the post-Swap drain (see kVrOnIdleSwapCall). From F4SEPlugin_Load, after
-	// F4SE::Init. Leaves AddTask in place, and says why, whenever it does not patch.
+	/**
+	 * Installs the drain on this runtime's OnIdle call (see g_queue). From F4SEPlugin_Load,
+	 * after F4SE::Init. Only on the runtimes the sites were checked on (old-gen 1.10.163,
+	 * next-gen 1.10.984, 1.11.240, VR 1.2.72); elsewhere, or when the site is not a call,
+	 * AddTask stays and the log says why.
+	 */
 	void InstallMainThreadQueue()
 	{
 		const auto& module = REL::Module::get();
-		if (!REL::Module::IsVR() || module.version() != REL::Version(1, 2, 72, 0)) {
+		const auto  version = module.version();
+		const bool  vr = REL::Module::IsVR();
+		const bool  checked = vr ? version == F4SE::RUNTIME_VR_1_2_72 :
+		                           (version == F4SE::RUNTIME_1_10_163 || version == F4SE::RUNTIME_1_10_984 || version == F4SE::RUNTIME_1_11_240);
+		if (!checked) {
 			dvb::dlog::warn(
-				"devbench: no main-thread drain for this runtime; tasks go through F4SE's AddTask, "
-				"which may run them off the main thread (rendertarget list reports tasksOffMainThread)");
+				"devbench: no main-thread drain for runtime {}; tasks go through F4SE's AddTask, "
+				"which may run them off the main thread (rendertarget list reports tasksOffMainThread)",
+				version.string());
 			return;
 		}
-		const auto  site = module.base() + kVrOnIdleSwapCall;
+
+		const auto  site = vr ? RE::VRHookSites::MainUpdateSwap.address() : RE::FlatHookSites::MainUpdateFrameTick.address();
+		const auto  callee = vr ? RE::VRHookSites::MainUpdateSwap.callee() : RE::FlatHookSites::MainUpdateFrameTick.callee();
+		const auto* name = vr ? "Main::Swap" : "DemoteQueuedActors";
 		const auto* code = reinterpret_cast<const std::uint8_t*>(site);
-		if (code[0] != 0xE8) {
-			dvb::dlog::warn("devbench: Main::OnIdle+{:#x} is not a call (byte {:#04x}); not patched, tasks go through AddTask",
-				kVrOnIdleSwapCall, code[0]);
+		if (!site || code[0] != 0xE8) {
+			dvb::dlog::warn("devbench: OnIdle's {} call at {:#x} is not a call; not patched, tasks go through AddTask",
+				name, site ? site - module.base() : 0);
 			return;
 		}
 		std::int32_t rel = 0;
 		std::memcpy(&rel, code + 1, sizeof(rel));
 		const auto target = site + 5 + static_cast<std::intptr_t>(rel);
-		// A different target means another plugin hooked this call first. Chaining to it
-		// is still correct (it ends in Main::Swap), so say so and go on.
-		if (target != module.base() + kVrMainSwap)
-			dvb::dlog::info("devbench: OnIdle's Swap call already points at {:#x}, not Main::Swap; chaining", target);
+		// A different target means another plugin hooked this call first (on flat,
+		// F4VR-CommonFramework's frame tick shares it). Chaining to it is still correct (it
+		// ends in the game's callee), so say so and go on.
+		if (target != callee)
+			dvb::dlog::info("devbench: OnIdle's {} call already points at {:#x}; chaining", name, target);
 
 		F4SE::AllocTrampoline(64);
-		g_swapOriginal = reinterpret_cast<Swap_t>(
-			F4SE::GetTrampoline().write_call<5>(site, reinterpret_cast<std::uintptr_t>(&SwapHook)));
+		g_frameCallOriginal = reinterpret_cast<FrameCall_t>(
+			F4SE::GetTrampoline().write_call<5>(site, reinterpret_cast<std::uintptr_t>(&DrainHook)));
 		g_ownQueue.store(true, std::memory_order_release);
-		dvb::dlog::info("devbench: main-thread tasks drain after Main::Swap (OnIdle call at +{:#x})", kVrOnIdleSwapCall);
+		dvb::dlog::info("devbench: main-thread tasks drain after OnIdle's {} call (+{:#x})", name, site - module.base());
 	}
 }
 

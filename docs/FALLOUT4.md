@@ -172,7 +172,7 @@ call, so if a game ever dies inside one, the last line names it. `stage`
 (`create` | `copy` | `map`) stops a `stats` call after that step, to bisect a failure.
 
 `stats`/`dump` run only where `list`'s `threading.confinedToMainThread` is true
-(FO4VR 1.2.72), and answer 501 anywhere else. Each task that touches D3D also checks its
+(FO4VR 1.2.72; flat 1.10.163, 1.10.984 and 1.11.240), and answer 501 anywhere else. Each task that touches D3D also checks its
 own thread first. Both rules come from TS-031 (True Scopes' register), which is worth
 knowing before reading a readback number:
 
@@ -370,14 +370,14 @@ irm $n -Method Post -ContentType application/json -Body '{"action":"trackStop"}'
 ```
 
 The sampler is a task that posts itself again on devbench's own main-thread queue, which
-drains once per drawn frame after `Main::Swap` (see "Main thread"); no extra hook. Each frame
+drains once per frame on a `Main::OnIdle` call (see "Main thread"); no extra hook. Each frame
 it finds the root and every name again, so a reloaded node reads as `null`, never through a
 stale pointer. Frames the game does not draw (most of a load) are not sampled, so they show as
 gaps in `frame`. `trackStop` writes Skyrim's `record nodes` format (`devbench-node-frames-1`
 NDJSON, a header then `{ frame, tMs, nodes }` per frame, `frame` being the engine counter) to
 `Data/F4SE/Plugins/devbench/nodes/`, and answers `dataPath` for `files root='data'`. Under MO2
 the file lands in the overwrite folder. It needs devbench's own queue, so it answers 503 on any
-runtime but FO4VR 1.2.72.
+runtime but FO4VR 1.2.72 and flat 1.10.163, 1.10.984 and 1.11.240.
 
 Starting points are `scene` (the top of the graph the player is in), `player` (third-person
 3D), `firstPerson`, and on VR every `RE::VRPlayerNodes` slot (`hmdNode`, `primaryWandNode`,
@@ -821,25 +821,37 @@ been loaded.
 ## Main thread
 
 Every tool that touches the game (`console`, `inspect`, `menu`, `nodes`, `rendertarget`, …)
-runs its work as a main-thread task. On Fallout 4 VR, **F4SE's task queues do not deliver
-that.** F4SE VR drains `AddTask` from a detour on the _entry_ of `MessageQueueProcessTask`
+runs its work as a main-thread task. **F4SE's task queues do not deliver that**, flat or
+VR. F4SE VR drains `AddTask` from a detour on the _entry_ of `MessageQueueProcessTask`
 (0xDA87C0), which worker threads call too. Measured 2026-10-28 on 1.2.72, against cdb's
 thread 0:
 
 - through `AddTask`, 7 consecutive tasks ran on 6 different threads;
 - through `AddUITask`, all 43 tasks ran on worker threads.
 
-So devbench keeps its own queue and drains it right after `Main::OnIdle` calls
-`Main::Swap` (the call at +0xD844BC). That is thread 0, between frames, after the frame
-has been drawn and submitted. The call is checked before it is patched. On another
-runtime, or if the bytes do not match, devbench falls back to `AddTask` and logs why.
-Checked live: every task on thread 0 at the main menu and in game.
+Flat 1.11.240 is the same (2026-12-05): through `AddTask`, 20 tasks ran on three worker
+threads.
+
+So devbench keeps its own queue and drains it after a call `Main::OnIdle` makes once a
+frame on the main thread, the site CommonLibF4VR names for each runtime:
+
+- **VR 1.2.72:** `Main::Swap` (`VRHookSites::MainUpdateSwap`, +0xD844BC). That is thread 0,
+  between frames, after the frame has been drawn and submitted. Checked live: every task
+  on thread 0 at the main menu and in game.
+- **Flat 1.10.163, 1.10.984, 1.11.240:** `BGSDynamicPersistenceManager::DemoteQueuedActors`
+  (`FlatHookSites::MainUpdateFrameTick`), before the frame is drawn, in menus and while
+  paused, behind the game-data-loaded gate. F4VR-CommonFramework's flat frame tick hooks
+  the same call; both chain onto a hook already there.
+
+The call is checked before it is patched. On another runtime, or if the bytes are not a
+call, devbench falls back to `AddTask` and logs why.
 
 - `rendertarget list` reports the facts: `threading.mainThreadId` (the thread F4SE loaded
   the plugin on, which is thread 0), `tasksOffMainThread` (every task checks its thread
   and counts any other) and `confinedToMainThread`.
-- **One behaviour change:** a call made before the first frame is drawn through `Swap`
-  (early startup, before the main menu) waits and can 504. Before, it ran on a worker.
+- **One behaviour change:** a call made before the drain's call first runs (early startup,
+  before the main menu; on flat, before the game data loads) waits and can 504. Through
+  `AddTask` it ran on a worker.
 - OnIdle's own `MessageQueueProcessTask` call (+0xD845E3) looks like the natural site and
   is the wrong one: it is skipped during play, so nothing would drain in game.
 

@@ -70,7 +70,7 @@ namespace dvb::MainThread
 	std::uint64_t OffThreadRuns();
 
 	/// True only when the platform has established that every task runs on the game's
-	/// main thread: on Fallout 4 VR 1.2.72, devbench's own drain after Main::Swap is
+	/// main thread: on Fallout 4, devbench's own drain on a Main::OnIdle call is
 	/// installed. False means "not established", not "known bad". Anything that must
 	/// not run on another thread (D3D calls on the immediate context) checks this.
 	/// Listener-safe.

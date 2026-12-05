@@ -24,7 +24,7 @@ struct ID3D11Texture2D;
 // really run there. That was not a given: F4SE VR ran devbench's "main-thread" tasks on
 // worker threads, and readbacks issued from them hung the game twice and then crashed
 // the driver (True Scopes TS-031), until the Fallout platform drained its own queue
-// after Main::Swap. Descriptor reads (GetDesc) and device queries are free-threaded and
+// on a Main::OnIdle call. Descriptor reads (GetDesc) and device queries are free-threaded and
 // fine anywhere. Nothing D3D runs on the server's listener thread, ever.
 
 namespace dvb::gfx
