@@ -30,9 +30,12 @@ with the Skyrim build. See [MULTIGAME.md](MULTIGAME.md) for how the two fit toge
 
 Install the `devbench-fo4-vX.Y.Z.7z` release archive as a mod (see [Releasing](#releasing)),
 or drop a built `devbench.dll` in `Data/F4SE/Plugins/`. On first run it writes a self-documenting
-`Data/F4SE/Plugins/devbench/config.json`. The keys are the same as Skyrim's. One of them,
-`alwaysActive`, is not implemented on Fallout yet: setting it logs a warning and does
-nothing.
+`Data/F4SE/Plugins/devbench/config.json`. The keys are the same as Skyrim's.
+`autoDismissMenus` is not implemented on Fallout yet: setting it logs a warning and does
+nothing. `alwaysActive` forces `[General] bAlwaysActive` on in the running game at
+`kGameDataReady` (the INI file is not changed). Flat Fallout 4 needs it: the game stops its
+main loop while its window is in the background, and every main-thread tool then answers 504.
+VR keeps running unfocused. Skyrim's live `game setAlwaysActive` has no Fallout counterpart yet.
 
 Default ports — distinct per game _and_ runtime, so Skyrim and Fallout can be up at the
 same time without either moving:

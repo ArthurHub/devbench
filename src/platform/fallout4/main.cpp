@@ -45,6 +45,28 @@ namespace
 	// Process-lifetime: do not join server threads during DLL detach.
 	dvb::Server* g_server = nullptr;
 
+	// The config's alwaysActive, kept until the INI settings exist (ApplyAlwaysActive).
+	bool g_alwaysActive = false;
+
+	/**
+	 * Forces [General] bAlwaysActive on in the running engine (not the INI file), once, when
+	 * the config asks: flat Fallout 4 stops its main loop while unfocused, so every main-thread
+	 * tool would time out with the game in the background. VR never pauses. Main thread.
+	 */
+	void ApplyAlwaysActive()
+	{
+		static bool applied = false;
+		if (!g_alwaysActive || applied)
+			return;
+		applied = true;
+		if (auto* setting = RE::GetINISetting("bAlwaysActive:General")) {
+			setting->SetBinary(true);
+			logs::info("devbench: bAlwaysActive forced on (alwaysActive config)");
+		} else {
+			logs::warn("devbench: alwaysActive requested but bAlwaysActive:General is unavailable");
+		}
+	}
+
 	void InitLogging()
 	{
 		auto path = F4SE::log::log_directory();
@@ -88,13 +110,11 @@ namespace
 		}
 
 		dvb::tools::SetAllowMemoryWrites(cfg.allowMemoryWrites);
-		// alwaysActive is a shared key (Skyrim forces [General] bAlwaysActive on at
-		// kDataLoaded) that this platform does not implement yet. Say so, rather than
-		// accept the key and quietly do nothing with it.
-		if (cfg.alwaysActive)
-			logs::warn("devbench: alwaysActive is not implemented on Fallout 4 yet; ignored");
-		// Same for autoDismissMenus (Skyrim's modal watch). disableVanityCamera defaults to
-		// true, so it is not warned about: Fallout simply has no idle camera handling.
+		g_alwaysActive = cfg.alwaysActive;
+		// autoDismissMenus (Skyrim's modal watch) is a shared key this platform does not
+		// implement yet. Say so, rather than accept the key and quietly do nothing with it.
+		// disableVanityCamera defaults to true, so it is not warned about: Fallout simply
+		// has no idle camera handling.
 		if (!cfg.autoDismissMenus.empty())
 			logs::warn("devbench: autoDismissMenus is not implemented on Fallout 4 yet; ignored");
 
@@ -272,6 +292,12 @@ namespace
 			(a_msg->type == F4SE::MessagingInterface::kGameDataReady ||
 				a_msg->type == F4SE::MessagingInterface::kGameLoaded))
 			dvb::InstallGameEvents(g_server->Events());
+
+		// The INI settings are read by then. kGameLoaded too, for an F4SE whose
+		// kGameDataReady does not reach us (see the kPostLoad note above).
+		if (g_server && (a_msg->type == F4SE::MessagingInterface::kGameDataReady ||
+							a_msg->type == F4SE::MessagingInterface::kGameLoaded))
+			ApplyAlwaysActive();
 
 		// VR input hooks. OpenVR comes up between kPostPostLoad and kGameDataReady, so
 		// both messages find it. Installing here puts devbench on the OpenVR slots before
