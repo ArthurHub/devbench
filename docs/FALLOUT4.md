@@ -756,7 +756,8 @@ The wand's activation target: `ViewCasterBase::QActivatePickRef` (`0x9D0CE0`, fr
 F4VRControlsConfig in the reference library) returns, through vtable slot 2, the record at
 `+0x90` of the caster held at `[base+0x5AC72B0]` while the byte at `+0xD0` is set; the record
 starts with the `ObjectRefHandle`. Slot 2 (`0x9D5780`) was disassembled on 1.2.72 and is
-checked before every read, so another runtime fails with a diagnostic. The ray runs along the
+checked before every read, so another runtime fails with a diagnostic. devbench reads all of it
+through CommonLibF4VR's `RE::VRViewCaster`. The ray runs along the
 wand node's local +Y, which is the second **row** of its world rotation; the second column is
 the same direction mirrored across world Y.
 

@@ -294,17 +294,9 @@ namespace dvb
 		// tool's tracked-set contract as the owner kInputOwner and release it when done.
 		//
 		// The aim is checked, not assumed: the primary wand's ViewCaster keeps the reference its
-		// activation ray is on. ViewCasterBase::QActivatePickRef (0x9D0CE0; Modding-Reference
-		// F4VR/Analysis/silver/F4VRControlsConfig_RE_REFERENCE.md, with the caster pointer at
-		// 0x5AC72B0) returns it through vtable slot 2, which, disassembled on 1.2.72, answers
-		// the record at +0x90 while the byte at +0xD0 is set; the record starts with the
-		// ObjectRefHandle. Measured live (2026-11-10): the handle at +0x90 turned non-zero once
-		// the right wand pointed at a frame, and one A tap then took the player in.
-
-		constexpr std::uintptr_t kPrimaryViewCasterHolder = 0x5AC72B0;
-		constexpr std::uintptr_t kPrimaryPickSlotRVA = 0x9D5780;  // the primary caster's vtable slot 2
-		constexpr std::uintptr_t kPickHandleOffset = 0x90;
-		constexpr std::uintptr_t kPickValidOffset = 0xD0;
+		// activation ray is on (CommonLibF4VR's RE::VRViewCaster, which says where each piece
+		// was read). Measured live (2026-11-10): the pick turned non-zero once the right wand
+		// pointed at a frame, and one A tap then took the player in.
 
 		constexpr const char*               kInputOwner = "devbench.player";
 		constexpr double                    kBehindFrameUnits = 70.0;
@@ -346,22 +338,14 @@ namespace dvb
 		 */
 		std::uint32_t ReadPrimaryWandPick()
 		{
-			const auto     base = REL::Module::get().base();
-			std::uintptr_t caster = 0;
-			std::uintptr_t vtable = 0;
-			std::uintptr_t slot2 = 0;
-			if (!mem::SafeRead(reinterpret_cast<const void*>(base + kPrimaryViewCasterHolder), &caster, sizeof(caster)) || caster < 0x10000 ||
-				!mem::SafeRead(reinterpret_cast<const void*>(caster), &vtable, sizeof(vtable)) ||
-				!mem::SafeRead(reinterpret_cast<const void*>(vtable + 0x10), &slot2, sizeof(slot2)) || slot2 != base + kPrimaryPickSlotRVA)
-				throw ToolError(500, std::format("player stepIn: the primary wand's ViewCaster at [base+0x{:X}] did not validate (caster 0x{:X}, "
-												 "vtable slot 2 0x{:X}, expected base+0x{:X}); this runtime's layout is not the measured one",
-										 kPrimaryViewCasterHolder, caster, slot2, kPrimaryPickSlotRVA));
-			std::uint8_t  valid = 0;
-			std::uint32_t handle = 0;
-			if (!mem::SafeRead(reinterpret_cast<const void*>(caster + kPickValidOffset), &valid, sizeof(valid)) ||
-				!mem::SafeRead(reinterpret_cast<const void*>(caster + kPickHandleOffset), &handle, sizeof(handle)))
-				throw ToolError(500, "player stepIn: the primary wand's pick record could not be read");
-			return valid ? handle : 0;
+			const auto* caster = RE::VRViewCaster::GetPrimary();
+			if (!caster)
+				throw ToolError(500, "player stepIn: the primary wand's ViewCaster does not exist yet");
+			if (!caster->IsPrimaryCaster())
+				throw ToolError(500, std::format("player stepIn: the primary wand's ViewCaster at 0x{:X} did not validate by its vtable; "
+												 "this runtime's layout is not the measured one",
+										 reinterpret_cast<std::uintptr_t>(caster)));
+			return caster->GetActivatePickRef().native_handle();
 		}
 
 		/**
