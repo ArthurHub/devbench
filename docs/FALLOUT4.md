@@ -8,7 +8,16 @@ The same DLL serves **Fallout 4** and **Fallout 4 VR**. It is the Fallout platfo
 [devbench](../README.md); the tool surface, the transports, and the config file are shared
 with the Skyrim build. See [MULTIGAME.md](MULTIGAME.md) for how the two fit together.
 
-> **Status: runs on Fallout 4 VR; flat Fallout 4 not yet run.** On FO4VR the server starts,
+> **Status: runs on Fallout 4 VR and on flat Fallout 4 1.10.163, 1.10.984 and 1.11.240.**
+> On flat (2026-12-05, one DLL, MO2 with Mods Config and Cheats Tools) F4SE loaded it on all
+> three, through `F4SEPlugin_Query` on 1.10.163 and `F4SEPlugin_Version` on the other two, and
+> `inspect` (state, health, ui, scene, player, registrants), `menu list`, `console`, `nodes`
+> (roots, find, geometry, trackStart/trackStop), `player` (status, weapon, findPowerArmor,
+> drawWeapon/sheatheWeapon), `rendertarget` (list, stats), `measure`, `log`, `files` and
+> `memory` answered live, every task on the main thread through devbench's own drain, with
+> `alwaysActive` keeping the game running unfocused. Not run on flat: `rendertarget dump`,
+> `menu describe/accept/open/close`, `nodes set/tree/get`, power armor enter/exit, `quit`.
+> On FO4VR the server starts,
 > the bridge keeps one session across game restarts, and `console`, `menu`, `inspect`,
 > `nodes` and `memory` have answered live requests. Two mods, True Scopes and FRIK, register
 > their own tools through the C-ABI. **Main-thread tasks run on the main thread on FO4VR
@@ -23,8 +32,10 @@ with the Skyrim build. See [MULTIGAME.md](MULTIGAME.md) for how the two fit toge
 > there. `player` moved the player in and out of power
 > armor live the same day, and drew and sheathed the weapon (a gun and bare fists) live on
 > 2026-11-11. `quit` quit FO4VR from the main menu and from in game on 2026-11-16 (the
-> process gone 15 s and 3 s after the call); the queued `qqq` quit it from in game the same day. `measure`, `log` and `files` have no recorded
-> live run yet. Flat Fallout 4 uses the same DLL but has never been loaded.
+> process gone 15 s and 3 s after the call); the queued `qqq` quit it from in game the same day.
+> On CommonLibF4VR (2026-12-05) every tool but `quit` and `input`'s `pose`/`press` ran again
+> on 1.2.72 with no regression, `measure`, `log` and `files` among them. The drain's VR site
+> has come from CommonLibF4VR's `VRHookSites` since (the same call), checked live the same day.
 
 ## Install
 
@@ -890,7 +901,8 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
     later one, also right after a `coc` reload, took about 0.2 s. Not reproduced or
     explained.
   - **Flat Fallout 4** registers `input` too; `capabilities` answers `available: false` and
-    the actions 503 (no OpenVR). Never run.
+    `status` `ready: false` (checked on 1.11.240, 2026-12-05). The actions answer
+    503 (no OpenVR); not run.
 - **`record` / `replay` / `scenario` / `capture` / `game` / `papyrus`** are Skyrim-only
   so far. They are mostly pure logic around a few engine calls (`Recording.cpp` is 1014
   lines with 11 game references), so porting them is bounded work, not a rewrite.

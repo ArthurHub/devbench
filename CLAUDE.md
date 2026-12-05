@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-devbench is an in-process script-extender plugin that exposes a running game to AI agents (MCP) and scripts (REST) on one `127.0.0.1` port. One codebase serves Skyrim (SKSE) and Fallout 4 / Fallout 4 VR (F4SE, one DLL for both). This checkout is a fork (`origin` ArthurHub/devbench, `upstream` rollingrock/devbench). Day-to-day work here is the Fallout 4 VR side.
+devbench is an in-process script-extender plugin that exposes a running game to AI agents (MCP) and scripts (REST) on one `127.0.0.1` port. One codebase serves Skyrim (SKSE) and Fallout 4 / Fallout 4 VR (F4SE, one DLL for flat 1.10.163, 1.10.984, 1.11.x and VR 1.2.72). This checkout is a fork (`origin` ArthurHub/devbench, `upstream` rollingrock/devbench). Day-to-day work here is the Fallout side, flat and VR.
 
 Read first: [docs/MULTIGAME.md](docs/MULTIGAME.md) (why the core/platform split, the seams), [docs/FALLOUT4.md](docs/FALLOUT4.md) (Fallout tools, main-thread facts, known gaps, C-ABI for mods). [README.md](README.md) describes the Skyrim plugin.
 
@@ -28,7 +28,7 @@ Two build systems, one per game. `src/core/` is buildsystem-neutral and compiled
 - **Python client** (`clients/python/`, distribution `devbench-client`, import `devbench`, MIT): `pip install -e clients/python && pytest clients/python`. Unit tests run against the fake server in `clients/python/tests/fake_devbench.py`, no game. The `devbench` package must never import pytest (only the opt-in `devbench.testing` plugin may); a test checks it. The plugin (`src/devbench/testing/`, configured by a mod's `DEVBENCH = Config(...)`) is tested with pytester in-process sessions against that fake. Version comes from the `fo4-v*` release tags (setuptools-scm, `git describe --match fo4-v*`).
 - **Formatting**: `pre-commit run --files <changed files>` (clang-format for C++, prettier for Markdown/JSON, eslint for the bridge, ruff for `clients/python/` only).
 
-Default ports: Skyrim SE 8920, Skyrim VR 8921, Fallout 4 8930, Fallout 4 VR 8931. The `devbench-fo4vr` MCP server in this environment is a live FO4VR instance through the bridge; use it to check changes in game.
+Default ports: Skyrim SE 8920, Skyrim VR 8921, Fallout 4 8930, Fallout 4 VR 8931. The `devbench-fo4vr` MCP server in this environment is a live FO4VR instance through the bridge; use it to check changes in game. Flat Fallout 4 has no MCP server here: check it over REST on port 8930. Flat pauses its main loop while unfocused, so its devbench config needs `alwaysActive: true`.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ Default ports: Skyrim SE 8920, Skyrim VR 8921, Fallout 4 8930, Fallout 4 VR 8931
 - **`ToolRegistry` is the single source of truth.** `McpAdapter` and `RestAdapter` reflect it and contain no tool names. A tool registered once is on `/mcp` and `POST /api/tool/<name>`; its JSON Schema is both the MCP `inputSchema` and the REST docs. `EventBus` fans out notifications.
 - **Tool registration** on Fallout (`src/platform/fallout4/main.cpp`): `RegisterCommonTools` (core: `ping`, `memory`, `log`, `files`, `quit`), `RegisterGfxTools` (core: `rendertarget`, `measure`; only for platforms with the gfx seam), then `RegisterGameTools` (`Tools_Fallout4.cpp`: `inspect`, `console`, `menu`; `Nodes_Fallout4.cpp`: `nodes`; `Input_Fallout4.cpp`: `input`, which only works on VR; `Player_Fallout4.cpp`: `player`, power armor).
 - **Pure logic is split out for testing**: `src/core/*Logic.cpp` holds the testable part of a feature, the platform file makes the engine calls.
-- **Handlers run on the listener thread.** Anything touching game state marshals with `MainThread::RunAndWait`, which returns the value synchronously. On FO4VR, F4SE's `AddTask`/`AddUITask` run tasks on worker threads, so devbench drains its own queue after `Main::Swap` (`src/platform/fallout4/MainThread.cpp`). Never marshal through F4SE's queues.
+- **Handlers run on the listener thread.** Anything touching game state marshals with `MainThread::RunAndWait`, which returns the value synchronously. On Fallout, flat and VR, F4SE's `AddTask`/`AddUITask` run tasks on worker threads, so devbench drains its own queue after a per-frame `Main::OnIdle` call, the site CommonLibF4VR's `VRHookSites` / `FlatHookSites` name per runtime (`src/platform/fallout4/MainThread.cpp`). Never marshal through F4SE's queues.
 - **Cross-plugin C-ABI**: `include/DevBenchAPI.h` + `.cpp` (MIT, vendored into consumer mods; also packaged as the vcpkg port in `cmake/ports/devbench-api`). Mods register tools, inspect kinds and use devbench's main-thread service. FRIK, True Scopes, Immersive Flashlight and Mods Config register through it. Check `GetBuildNumber()` before using a late vtable slot.
 
 ## Conventions
