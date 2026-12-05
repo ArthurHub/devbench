@@ -953,10 +953,11 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
     `currentMessageOffset`, and on failure return a hex dump rather than crashing —
     a wrong offset here yields plausible-looking qwords, exactly as `core/gfx/Validate.h`
     warns for the render-target seam.
-- **`game::CurrentFrame()` on VR** reads `BSGraphics::State::frameCount` at a measured
-  image offset, since the VR address library does not cover that id. It is
-  plausibility-gated and returns `-1` rather than a wrong number; `-1` costs
-  `inspect kind='health'` its hung-vs-busy discrimination and nothing else.
+- **`game::CurrentFrame()`** reads `BSGraphics::State::frameCount` through CommonLibF4VR's
+  `RelocationID(600795, 2704621)` on every runtime; the VR address library maps 600795 to
+  the offset first measured by hand (0x65A2AB0). It is plausibility-gated and returns `-1`
+  rather than a wrong number; `-1` costs `inspect kind='health'` its hung-vs-busy
+  discrimination and nothing else.
 - ~~**The cross-plugin C-ABI (`DevBenchAPI.h`) is Skyrim-typed.**~~ **Closed** — see
   "Registering your own tools" below. Builds on both platforms and is compile-checked by
   the extender-free unit-test target. Live on FO4VR, True Scopes (2026-08-26) and FRIK

@@ -248,11 +248,11 @@ that claims less:
   2026-10-28), and `devbench-tests` passes: 348 cases, including the core files the
   merges added. Building is not running: this branch's Skyrim DLL has not been loaded in
   Skyrim since the 1.28.0 merge.
-- ⚠️ **`game::CurrentFrame()` on Fallout 4 VR** reads `BSGraphics::State::frameCount` at a
-  measured image offset, because the VR address library does not cover that id. It is
-  plausibility-gated and returns `-1` rather than a garbage number when the gate fails;
-  `-1` degrades `/api/health` to "no frame signal" instead of misreporting one. The
-  flat-rim path is address-library backed and fine.
+- ✅ **`game::CurrentFrame()` on Fallout** reads `BSGraphics::State::frameCount` through
+  the address library on every runtime, VR included (its library maps the id to the
+  offset first measured by hand). It is plausibility-gated and returns `-1` rather than a
+  garbage number when the gate fails; `-1` degrades `/api/health` to "no frame signal"
+  instead of misreporting one.
 - ✅ **Fallout `console` returns its output.** It runs the command and reads
   `ConsoleLog`'s buffer in one main-thread task, with no fencing; see
   [FALLOUT4.md](FALLOUT4.md).

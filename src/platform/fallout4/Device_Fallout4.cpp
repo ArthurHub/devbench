@@ -17,11 +17,9 @@
 // 0x10 + 0x0A58 + 0x10 == 0xA78 exactly. Two derivations from unrelated evidence
 // agreeing on the same byte is the strongest signal available without a PDB.
 //
-// Resolution still differs per runtime, because the VR address library does not
-// cover the renderer id:
-//   * Fallout 4     RelocationID(1235449, 2704429), CommonLibF4VR's singleton (a
-//                   RendererData**), old-gen and next-gen IDs (1.11.x takes next-gen's).
-//   * Fallout 4 VR  the Renderer instance at its measured image offset, +0x10.
+// The renderer is CommonLibF4VR's RendererData singleton, RelocationID(1235449, 2704429)
+// (a RendererData**): old-gen and next-gen IDs (1.11.x takes next-gen's), and VR's address
+// library maps 1235449 too (0x60F3CE8 on 1.2.72).
 //
 // Nothing here is trusted on faith: Resolve() validates the device, the context and
 // a sample of the target array before publishing anything, and returns null rather
@@ -38,12 +36,10 @@
 
 namespace
 {
-	constexpr std::uintptr_t kRendererInstanceVR = 0x6239340;  // BSGraphics::Renderer, measured
-	constexpr std::uintptr_t kRendererDataOffset = 0x10;       // Renderer::data
-	constexpr std::uintptr_t kDeviceOffset = 0x48;             // RendererData::device
-	constexpr std::uintptr_t kContextOffset = 0x50;            // RendererData::context
-	constexpr std::uintptr_t kTargetsOffset = 0x0A58;          // RendererData::renderTargets
-	constexpr std::uintptr_t kTargetStride = 0x30;             // sizeof(RenderTarget)
+	constexpr std::uintptr_t kDeviceOffset = 0x48;     // RendererData::device
+	constexpr std::uintptr_t kContextOffset = 0x50;    // RendererData::context
+	constexpr std::uintptr_t kTargetsOffset = 0x0A58;  // RendererData::renderTargets
+	constexpr std::uintptr_t kTargetStride = 0x30;     // sizeof(RenderTarget)
 	constexpr std::uint32_t  kTargetCount = 101;
 
 	// LooksLikeCOM / PlausibleTexture now live in core/gfx/Validate.* — the same checks
@@ -75,18 +71,14 @@ namespace
 			return s;
 
 		std::uintptr_t rendererData = 0;
-		if (REL::Module::IsVR()) {
-			rendererData = REL::Module::get().base() + kRendererInstanceVR + kRendererDataOffset;
-		} else {
-			try {
-				// A RendererData** — the global holding the pointer.
-				const auto     slot = REL::RelocationID(1235449, 2704429).address();
-				std::uintptr_t p = 0;
-				if (dvb::mem::SafeRead(reinterpret_cast<const void*>(slot), &p, sizeof(p)))
-					rendererData = p;
-			} catch (...) {
-				rendererData = 0;
-			}
+		try {
+			// A RendererData** — the global holding the pointer.
+			const auto     slot = REL::RelocationID(1235449, 2704429).address();
+			std::uintptr_t p = 0;
+			if (dvb::mem::SafeRead(reinterpret_cast<const void*>(slot), &p, sizeof(p)))
+				rendererData = p;
+		} catch (...) {
+			rendererData = 0;
 		}
 
 		if (!rendererData) {
