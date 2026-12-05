@@ -2,7 +2,8 @@
 
 Setup: a game in a test cell, started from the main menu or reused, then settled. Player: items through the console,
 the weapon drawn or sheathed and power armor entered or left through devbench's player tool; a switch whose outcome is
-neither switched nor already raises DevbenchError with the tool's answer.
+neither switched nor already raises DevbenchError with the tool's answer. Nodes: a scene-graph node hidden or shown,
+and named nodes' world transforms tracked per frame (NodeTrack), through devbench's nodes tool.
 
 A setup cell is named by the editor ID of an interior cell: GetInCell takes no other, and one it does not know does not
 compile (DevbenchError). Nothing here prints: setup returns what it did and the dialogs it closed.
@@ -10,15 +11,19 @@ compile (DevbenchError). Nothing here prints: setup returns what it did and the 
 
 from __future__ import annotations
 
+import http.client
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
 from devbench.checks import RequirementError
 from devbench.client import Devbench, DevbenchError
 from devbench.console import console, console_number
+from devbench.files import read_text
 from devbench.menus import close_dialogs, open_menus
+from devbench.node_frames import NodeFrames, parse_node_frames
 from devbench.waits import wait_until
 
 # the wait after each answered message box, as close_dialogs takes it, when the poll interval is longer
@@ -290,3 +295,95 @@ def leave_power_armor(bench: Devbench, timeout: float = 10) -> dict[str, Any]:
         if not isinstance(error.answer, dict) or error.answer.get("outcome") != "refused":
             raise
     return step_out_of_power_armor(bench, timeout)
+
+
+def set_node_hidden(bench: Devbench, name: str, hidden: bool, root: str | None = None) -> bool:
+    """
+    Hide or show the first scene-graph node named name under root (devbench's default: the whole scene), through the
+    nodes tool's set, and return whether it was hidden before. A missing node raises DevbenchError (404).
+    """
+    args: dict[str, Any] = {"action": "set", "name": name, "hidden": hidden}
+    if root is not None:
+        args["root"] = root
+    return bool(bench.tool("nodes", **args)["previous"]["hidden"])
+
+
+@contextmanager
+def node_hidden(bench: Devbench, name: str, hidden: bool = True, root: str | None = None) -> Iterator[bool]:
+    """
+    Hold a node hidden (or shown) for the block, then put back the state it had; yields that previous state. The node
+    is found again by name to restore it, so a node the block reloaded is restored on its replacement.
+    """
+    previous = set_node_hidden(bench, name, hidden, root)
+    try:
+        yield previous
+    finally:
+        set_node_hidden(bench, name, previous, root)
+
+
+class NodeTrack:
+    """
+    A per-frame track of named nodes' world transforms (FO4VR 1.2.72 only): start() runs the nodes tool's trackStart,
+    stop() its trackStop, then reads the file it wrote. A context manager that starts on entry and always stops on
+    exit, so a failed test never leaves a track running for the next one's trackStart to refuse (409). frames is the
+    track once stopped; started and summary are the tool's answers to trackStart and trackStop.
+    """
+
+    def __init__(
+        self, bench: Devbench, names: Sequence[str], *, root: str = "scene", max_frames: int | None = None
+    ) -> None:
+        self.bench = bench
+        self.names = list(names)
+        self.root = root
+        self.max_frames = max_frames
+        self.started: dict[str, Any] | None = None
+        self.summary: dict[str, Any] | None = None
+        self.frames: NodeFrames | None = None
+
+    def __enter__(self) -> NodeTrack:
+        self.start()
+        return self
+
+    def __exit__(self, exc_type: type[BaseException] | None, *exc_info: object) -> None:
+        if exc_type is None:
+            self.stop()
+            return
+        try:
+            self.stop(read=False)
+        except (OSError, http.client.HTTPException, DevbenchError):
+            pass  # the exception already unwinding is the failure to report
+
+    def start(self) -> dict[str, Any]:
+        """
+        Start sampling and return trackStart's answer, whose nodes say which names are found now. A name that is not
+        found is not an error: it samples as None until it appears.
+        """
+        args: dict[str, Any] = {"action": "trackStart", "names": self.names, "root": self.root}
+        if self.max_frames is not None:
+            args["maxFrames"] = self.max_frames
+        self.started = self.bench.tool("nodes", **args)
+        return self.started
+
+    def status(self) -> dict[str, Any]:
+        """trackStatus's answer: { active, frames, complete, absentRootFrames, found }."""
+        return self.bench.tool("nodes", action="trackStatus")
+
+    @property
+    def found(self) -> dict[str, int]:
+        """Per name, the frames it was found in; empty until stopped."""
+        return dict(self.summary["found"]) if self.summary else {}
+
+    def stop(self, read: bool = True) -> NodeFrames | None:
+        """
+        Stop sampling, then read and parse the file trackStop wrote (unless read is False) into frames. A second call
+        returns frames without calling the tool. A file the files tool cannot find raises DevbenchError.
+        """
+        if self.summary is None:
+            self.summary = self.bench.tool("nodes", action="trackStop")
+        if read and self.frames is None:
+            path = self.summary["dataPath"]
+            text = read_text(self.bench, "data", path)
+            if text is None:
+                raise DevbenchError(f"nodes trackStop: no file at data/{path}", tool="nodes", answer=self.summary)
+            self.frames = parse_node_frames(text)
+        return self.frames

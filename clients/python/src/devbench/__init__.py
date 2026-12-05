@@ -19,6 +19,7 @@ from devbench.events import Events
 from devbench.files import Backup, delete_file, list_files, read_bytes, read_text, write_bytes, write_text
 from devbench.log import LogMark
 from devbench.menus import close_dialogs, close_menus, message_box_text, open_menus
+from devbench.node_frames import NodeFrame, NodeFrames, Transform, parse_node_frames
 from devbench.process import launch, quit_game, restart, wait_gone
 from devbench.vr import Hands
 from devbench.waits import wait_for, wait_until
@@ -36,7 +37,10 @@ __all__ = [
     "Hands",
     "LogMark",
     "ModTool",
+    "NodeFrame",
+    "NodeFrames",
     "RequirementError",
+    "Transform",
     "__version__",
     "close_dialogs",
     "close_menus",
@@ -48,6 +52,7 @@ __all__ = [
     "list_files",
     "message_box_text",
     "open_menus",
+    "parse_node_frames",
     "quit_game",
     "read_bytes",
     "read_text",

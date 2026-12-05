@@ -222,6 +222,25 @@ Each switch returns the `player` tool's answer when its outcome is `switched` or
 (`refused`, `notAimed`, ...) raises `DevbenchError` with the outcome, the weapon or power armor state and the tool's
 note, and the answer on `error.answer`. `equip` and `unequip` return once the command ran: wait on what your mod sees.
 
+Hide a scene-graph node, or record named nodes' world transforms every drawn frame (devbench's `nodes` tool; the track
+needs FO4VR 1.2.72). Both put things back on the way out, also when the block fails:
+
+```python
+with fallout4.node_hidden(bench, "RArm_Hand", root="player") as was_hidden:
+    ...  # the mesh is hidden here; its earlier state comes back after
+fallout4.set_node_hidden(bench, "PrimaryWandNode", True)  # -> whether it was hidden before
+
+with fallout4.NodeTrack(bench, ["HMDNode", "RArm_Hand"], root="player") as track:
+    ...  # drive the game; track.started["nodes"] says which names are found now
+hand = track.frames.series("RArm_Hand")  # a Transform (pos, rot rows, scale) or None, per frame
+track.frames.gaps()  # [(frame before, frame after)] where frames were not sampled, such as a load
+track.found  # { name: frames it was found in }
+```
+
+A node is the first of that name under `root` (default: the whole scene), found again each time. The track is read
+back through the `files` tool when the block ends; a block that fails stops it without reading. `parse_node_frames`
+(from `devbench`) reads the same `devbench-node-frames-1` file that Skyrim's `record nodes` writes.
+
 Launch, quit and restart the game. The client knows nothing about MO2, Steam or SteamVR: `launch` runs the command you
 give it, the same one you would type in a terminal:
 

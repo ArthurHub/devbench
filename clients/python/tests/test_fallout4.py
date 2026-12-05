@@ -1,13 +1,16 @@
 """Fallout 4 game setup: a game entered from the main menu or reused, refused elsewhere, and settled."""
 
+import json
 import re
 
 import pytest
+from fake_devbench import FakeFiles
 
 from devbench import DevbenchError, RequirementError
 from devbench.games.fallout4 import (
     ANY_CELL,
     Entered,
+    NodeTrack,
     Settled,
     at_main_menu_or_in_game,
     draw_weapon,
@@ -19,6 +22,8 @@ from devbench.games.fallout4 import (
     item_count,
     leave_power_armor,
     nearest_power_armor,
+    node_hidden,
+    set_node_hidden,
     settle,
     sheathe_weapon,
     step_into_power_armor,
@@ -455,3 +460,125 @@ def test_leave_power_armor_raises_a_failed_exit_other_than_refused(fake, bench):
     with pytest.raises(DevbenchError, match="exitPowerArmor: notWaited"):
         leave_power_armor(bench)
     assert [call["action"] for call in player.calls] == ["exitPowerArmor"]
+
+
+class FakeNodes:
+    """
+    A scripted nodes tool: hidden maps node names to their hidden bit; set and the track actions answer as devbench
+    does, and trackStop writes the track's file into files. calls records each call's arguments.
+    """
+
+    def __init__(self, files, hidden=None, frames=()):
+        self.files = files
+        self.hidden = dict(hidden or {})
+        self.frames = list(frames)
+        self.calls = []
+        self.tracking = None
+
+    def install(self, fake):
+        fake.tools["nodes"] = self
+        fake.tools["files"] = self.files
+
+    def __call__(self, args):
+        self.calls.append(args)
+        action = args["action"]
+        if action == "set":
+            name = args["name"]
+            if name not in self.hidden:
+                return (404, {"ok": False, "error": f"nodes set: no node named '{name}'"})
+            previous = self.hidden[name]
+            self.hidden[name] = args["hidden"]
+            return {"ok": True, "name": name, "hidden": args["hidden"], "previous": {"hidden": previous}}
+        if action == "trackStart":
+            if self.tracking is not None:
+                return (409, {"ok": False, "error": "nodes trackStart: a track is already running"})
+            self.tracking = args
+            return {"ok": True, "nodes": [{"name": n, "found": True} for n in args["names"]], "startFrame": 7}
+        if action == "trackStatus":
+            return {"ok": True, "active": self.tracking is not None}
+        if action == "trackStop":
+            if self.tracking is None:
+                return (409, {"ok": False, "error": "nodes trackStop: no track is running"})
+            names = self.tracking["names"]
+            self.tracking = None
+            path = "F4SE/Plugins/devbench/nodes/nodes_1.ndjson"
+            lines = [json.dumps({"format": "devbench-node-frames-1", "nodes": names, "startFrame": 7, "root": "scene"})]
+            lines += [json.dumps({"frame": f, "tMs": 0, "nodes": [None] * len(names)}) for f in self.frames]
+            self.files.files[("data", path)] = ("\n".join(lines) + "\n").encode()
+            found = {n: 0 for n in names}
+            return {"ok": True, "frames": len(self.frames), "found": found, "dataPath": path, "root": "scene"}
+        raise AssertionError(f"unexpected nodes action {action}")
+
+
+def test_set_node_hidden_returns_the_previous_state(fake, bench):
+    nodes = FakeNodes(FakeFiles(), hidden={"RArm_Hand": False})
+    nodes.install(fake)
+
+    assert set_node_hidden(bench, "RArm_Hand", True, root="player") is False
+    assert nodes.hidden["RArm_Hand"] is True
+    assert nodes.calls == [{"action": "set", "name": "RArm_Hand", "hidden": True, "root": "player"}]
+
+
+def test_set_node_hidden_raises_for_a_missing_node(fake, bench):
+    FakeNodes(FakeFiles()).install(fake)
+
+    with pytest.raises(DevbenchError) as raised:
+        set_node_hidden(bench, "Nope", True)
+    assert raised.value.status == 404
+
+
+def test_node_hidden_restores_the_previous_state_after_a_failure(fake, bench):
+    nodes = FakeNodes(FakeFiles(), hidden={"Head": True})
+    nodes.install(fake)
+
+    with pytest.raises(RuntimeError), node_hidden(bench, "Head", hidden=False) as previous:
+        assert previous is True
+        assert nodes.hidden["Head"] is False
+        raise RuntimeError("the test failed")
+    assert nodes.hidden["Head"] is True
+
+
+def test_node_track_starts_stops_and_reads_the_frames(fake, bench):
+    nodes = FakeNodes(FakeFiles(), frames=[7, 8, 30])
+    nodes.install(fake)
+
+    with NodeTrack(bench, ["HMDNode", "RArm_Hand"], root="player", max_frames=50) as track:
+        assert track.started["nodes"] == [{"name": "HMDNode", "found": True}, {"name": "RArm_Hand", "found": True}]
+        assert track.status()["active"] is True
+
+    assert nodes.calls[0] == {
+        "action": "trackStart",
+        "names": ["HMDNode", "RArm_Hand"],
+        "root": "player",
+        "maxFrames": 50,
+    }
+    assert [f.frame for f in track.frames.frames] == [7, 8, 30]
+    assert track.frames.gaps() == [(8, 30)]
+    assert track.found == {"HMDNode": 0, "RArm_Hand": 0}
+    assert track.stop() is track.frames
+    assert [c["action"] for c in nodes.calls].count("trackStop") == 1
+
+
+def test_node_track_stops_without_reading_when_the_block_fails(fake, bench):
+    nodes = FakeNodes(FakeFiles(), frames=[1])
+    nodes.install(fake)
+
+    with pytest.raises(RuntimeError), NodeTrack(bench, ["Head"]) as track:
+        raise RuntimeError("the test failed")
+
+    assert nodes.tracking is None
+    assert track.summary["frames"] == 1
+    assert track.frames is None
+    assert not any(path.endswith("/files") for _, path, _ in fake.calls)
+
+
+def test_node_track_raises_when_the_file_is_missing(fake, bench):
+    files = FakeFiles()
+    nodes = FakeNodes(files, frames=[1])
+    nodes.install(fake)
+    track = NodeTrack(bench, ["Head"])
+    track.start()
+    fake.tools["files"] = FakeFiles()  # the written file is not where the files tool looks
+
+    with pytest.raises(DevbenchError, match="no file at data/F4SE/Plugins/devbench/nodes/nodes_1.ndjson"):
+        track.stop()
