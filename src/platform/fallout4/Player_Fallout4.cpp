@@ -742,20 +742,17 @@ namespace dvb
 		// drawing / sheathing in the same call; the animation then ends it at drawn / sheathed.
 		// With no weapon equipped the same call sheathes drawn fists.
 		//
-		// The state is ActorState's weapon state. On FO4VR it is not where CommonLibF4 declares
-		// it: 0xF78D10 reads it as (dword at ActorState+0x0C >> 2) & 7, one bit above the
-		// header's 0C:01, so the VR read takes the bits itself. With the header's bits a settled
-		// state still answers GetWeaponMagicDrawn() correctly, but the six states do not decode.
+		// The state is ActorState's weapon state, through CommonLibF4VR's GetWeaponState(): FO4VR
+		// keeps it one bit higher than flat (0xF78D10 reads (dword at ActorState+0x0C >> 2) & 7),
+		// and the build for both lays the bit-field out as flat.
 		//
 		// The equipped weapon is Actor::GetCurrentWeapon's object at equip index 0, what Papyrus's
 		// Actor.GetEquippedWeapon answers and F4VR-CommonFramework reads. VR's
 		// MiddleHighProcessData keeps equippedItems at +0x290, not flat's +0x288, so the array is
 		// not read here.
 
-		constexpr std::uintptr_t kActorStateFlagsOffset = 0x0C;
-		constexpr std::uint32_t  kVRWeaponStateShift = 2;
-		constexpr std::uint32_t  kWeaponSheathed = 0;
-		constexpr std::uint32_t  kWeaponDrawn = 3;
+		constexpr std::uint32_t kWeaponSheathed = 0;
+		constexpr std::uint32_t kWeaponDrawn = 3;
 
 		/**
 		 * Main thread. The player's RE::WEAPON_STATE value, from the bits the running game uses.
@@ -763,11 +760,7 @@ namespace dvb
 		std::uint32_t ReadWeaponState(RE::PlayerCharacter& a_player)
 		{
 			const RE::ActorState& state = a_player;
-			if (!REL::Module::IsVR())
-				return static_cast<std::uint32_t>(state.weaponState);
-			std::uint32_t flags = 0;
-			std::memcpy(&flags, reinterpret_cast<const std::uint8_t*>(&state) + kActorStateFlagsOffset, sizeof(flags));
-			return (flags >> kVRWeaponStateShift) & 7;
+			return static_cast<std::uint32_t>(state.GetWeaponState());
 		}
 
 		std::string WeaponStateName(std::uint32_t a_state)

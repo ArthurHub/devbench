@@ -401,11 +401,13 @@ were not expanded, `partial` on one cut by `maxNodes`, `limited` / `visitCapped`
 
 Two layout facts it is built around, worth not rediscovering:
 
-- **`PlayerCharacter` is typed flat-only in this CommonLibF4.** `firstPerson3D` is `+0xB78`
-  on flat and `+0xFE8` on VR (VR inserts 0x470 bytes of player state ahead of it), and the VR
-  node table at `+0x6E0` does not exist on flat at all. `player->firstPerson3D` compiles and
-  reads the wrong field on VR. So every entry pointer is read by offset for the running
-  runtime and then **identified by its MSVC RTTI (reads only, no virtual call) before
+- **`PlayerCharacter` has one game's layout in a build for both.** `firstPerson3D` is
+  `+0xB78` on flat and `+0xFE8` on VR (VR inserts 0x470 bytes of player state ahead of it),
+  and the VR node table at `+0x6E0` does not exist on flat at all; CommonLibF4VR's build for
+  both lays the class out as VR, so `player->firstPerson3D` reads the wrong field on flat.
+  The entry points go through its runtime-switched `GetFirstPerson3D()` and `GetVRNodes()`
+  (null on flat), the node slots by `RE::VRPlayerNodes`' member offsets, and every entry
+  pointer is then **identified by its MSVC RTTI (reads only, no virtual call) before
   anything trusts it**. A slot holding something else comes back as `refused`, naming what
   it actually holds.
 - **`NiNode::children` is `+0x120` on flat, `+0x160` on VR.** `NiAVObject` itself is the same
@@ -802,15 +804,13 @@ irm $p -Method Post -ContentType application/json -Body '{"action":"drawWeapon",
 - **Do not look forms up with the console's `help`** (`help ActionSheath 4` hung the main
   thread and crashed the game).
 
-Two VR layouts differ from CommonLibF4's headers, both read from the 1.2.72 binary:
+Two VR layouts differ from flat's, both read from the 1.2.72 binary:
 
-- the weapon state is `(dword at ActorState+0x0C >> 2) & 7`, one bit above the header's
-  `0C:01` (`0xF78D10` tests it that way). `weapon` reads those bits itself. Through the header
-  a settled state still answers `GetWeaponMagicDrawn()` correctly, but the transition states
-  decode wrong;
+- the weapon state is `(dword at ActorState+0x0C >> 2) & 7`, one bit above flat's `0C:01`
+  (`0xF78D10` tests it that way). CommonLibF4VR's build for both lays the bit-field out as
+  flat, so `weapon` reads it through the runtime-switched `ActorState::GetWeaponState()`;
 - `MiddleHighProcessData::equippedItems` is at `+0x290`, not `+0x288` (`0xE80240`). `equipped`
-  does not read the array: it calls the Papyrus native `Actor.GetEquippedWeapon` (`0x140D790`,
-  the call F4VR-CommonFramework makes), checked by its first bytes before the call.
+  does not read the array: it calls `Actor::GetCurrentWeapon` through CommonLibF4VR.
 
 Checked live on FO4VR 1.2.72 (2026-11-11), on a character with no weapon and then a 10mm
 added from the console:

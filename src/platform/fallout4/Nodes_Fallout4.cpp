@@ -29,15 +29,16 @@
 // any mod is loaded, and can be scoped to a subtree instead of ten thousand log lines.
 // Node addresses are reported so a result pastes straight into the `memory` tool.
 //
-// The danger is concentrated in the ENTRY POINTS, not in the walk. CommonLibF4 (the
-// rollingrock fork this links) types PlayerCharacter with the flat layout only, and VR
-// inserts 0x470 bytes of player state ahead of firstPerson3D (+0xB78 flat, +0xFE8 VR)
-// and carries a node table at +0x6E0 that flat does not have at all. A field read
-// through the wrong layout compiles cleanly and returns a plausible qword — the same
-// species as the MessageBoxMenu +0xE8/+0xF8 crash in Tools_Fallout4.cpp. So every
-// pointer that enters the walk (named root, or a caller's address) is identified by
-// its MSVC RTTI first — reads only, no virtual call — and refused, with what it
-// actually is, when it is not a scene-graph object.
+// The danger is concentrated in the ENTRY POINTS, not in the walk. VR inserts 0x470
+// bytes of player state ahead of firstPerson3D (+0xB78 flat, +0xFE8 VR) and carries a
+// node table at +0x6E0 that flat does not have at all, and CommonLibF4VR's build for
+// both lays PlayerCharacter out as VR. The entry points go through its runtime-switched
+// accessors (GetFirstPerson3D, GetVRNodes). A field read through the wrong layout still
+// compiles cleanly and returns a plausible qword — the same species as the
+// MessageBoxMenu +0xE8/+0xF8 crash in Tools_Fallout4.cpp. So every pointer that enters
+// the walk (named root, or a caller's address) is identified by its MSVC RTTI first —
+// reads only, no virtual call — and refused, with what it actually is, when it is not a
+// scene-graph object.
 //
 // Past the entry point the walk trusts the engine's own structure, as the framework
 // does: NiAVObject's layout is the same on every runtime, and NiNode::children, which
@@ -57,64 +58,62 @@ namespace dvb
 		constexpr int kFindVisitCap = 200000;
 		constexpr int kMaxAncestors = 256;
 
-		// PlayerCharacter::firstPerson3D. CommonLibF4VR asserts +0xFE8 on VR and f4sevr's
-		// GameReferences.h notes the same; the flat offset is CommonLibF4's own member.
-		constexpr std::uintptr_t kFirstPerson3DFlat = 0xB78;
-		constexpr std::uintptr_t kFirstPerson3DVR = 0xFE8;
-
 		struct Slot
 		{
 			const char*   name;
-			std::uint32_t offset;  // into PlayerCharacter
+			std::uint32_t offset;  // into RE::VRPlayerNodes
 		};
 
-		// RE::VRPlayerNodes as CommonLibF4VR names it: the 40 ref-counted slots at
-		// PlayerCharacter+0x6E0..0x818, plus the lockpick parent after them. VR only. The
-		// two unknown slots are listed too: "always null so far" is exactly the kind of
+		// RE::VRPlayerNodes by CommonLibF4VR's member names: the 40 ref-counted slots
+		// (PlayerCharacter+0x6E0..0x818 on VR), plus the lockpick parent after them. VR only.
+		// The two unknown slots are listed too: "always null so far" is exactly the kind of
 		// claim a live bench should be able to re-check.
+#define DVB_VR_SLOT(member) \
+	Slot { #member, static_cast<std::uint32_t>(offsetof(RE::VRPlayerNodes, member)) }
 		constexpr Slot kVRNodes[]{
-			{ "playerWorldNode", 0x6E0 },
-			{ "roomNode", 0x6E8 },
-			{ "primaryWandNode", 0x6F0 },
-			{ "primaryWandTouchpad", 0x6F8 },
-			{ "primaryUIAttachNode", 0x700 },
-			{ "primaryWeaponToWandNode", 0x708 },
-			{ "primaryWeaponKickbackRecoilNode", 0x710 },
-			{ "primaryWeaponOffsetNode", 0x718 },
-			{ "primaryWeaponScopeCamera", 0x720 },
-			{ "primaryVertibirdMinigunOffsetNode", 0x728 },
-			{ "primaryMeleeWeaponOffsetNode", 0x730 },
-			{ "primaryUnarmedPowerArmorWeaponOffsetNode", 0x738 },
-			{ "primaryWandLaserPointer", 0x740 },
-			{ "primaryWandLaserPointerAdjuster", 0x748 },
-			{ "equippedWeaponNode", 0x750 },
-			{ "primaryMeleeWeaponOffsetNodeInUse", 0x758 },
-			{ "secondaryMeleeWeaponOffsetNodeInUse", 0x760 },
-			{ "secondaryWandNode", 0x768 },
-			{ "point002Node", 0x770 },
-			{ "workshopPalletNode", 0x778 },
-			{ "workshopPalletSlider", 0x780 },
-			{ "secondaryUIOffsetNode", 0x788 },
-			{ "secondaryMeleeWeaponOffsetNode", 0x790 },
-			{ "secondaryUnarmedPowerArmorWeaponOffsetNode", 0x798 },
-			{ "secondaryAimNode", 0x7A0 },
-			{ "pipboyParentNode", 0x7A8 },
-			{ "pipboyRootNIFOnlyNode", 0x7B0 },
-			{ "screenNode", 0x7B8 },
-			{ "pipboyLightParentNode", 0x7C0 },
-			{ "unk7C8", 0x7C8 },
-			{ "scopeParentNode", 0x7D0 },
-			{ "compassDialsNode", 0x7D8 },
-			{ "hmdNode", 0x7E0 },
-			{ "offscreenHmdNode", 0x7E8 },
-			{ "uprightHmdNode", 0x7F0 },
-			{ "uprightHmdLagNode", 0x7F8 },
-			{ "blackSphereNode", 0x800 },
-			{ "headLightParentNode", 0x808 },
-			{ "unk810", 0x810 },
-			{ "weaponLeftNode", 0x818 },
-			{ "lockPickParentNode", 0x828 },
+			DVB_VR_SLOT(playerWorldNode),
+			DVB_VR_SLOT(roomNode),
+			DVB_VR_SLOT(primaryWandNode),
+			DVB_VR_SLOT(primaryWandTouchpad),
+			DVB_VR_SLOT(primaryUIAttachNode),
+			DVB_VR_SLOT(primaryWeaponToWandNode),
+			DVB_VR_SLOT(primaryWeaponKickbackRecoilNode),
+			DVB_VR_SLOT(primaryWeaponOffsetNode),
+			DVB_VR_SLOT(primaryWeaponScopeCamera),
+			DVB_VR_SLOT(primaryVertibirdMinigunOffsetNode),
+			DVB_VR_SLOT(primaryMeleeWeaponOffsetNode),
+			DVB_VR_SLOT(primaryUnarmedPowerArmorWeaponOffsetNode),
+			DVB_VR_SLOT(primaryWandLaserPointer),
+			DVB_VR_SLOT(primaryWandLaserPointerAdjuster),
+			DVB_VR_SLOT(equippedWeaponNode),
+			DVB_VR_SLOT(primaryMeleeWeaponOffsetNodeInUse),
+			DVB_VR_SLOT(secondaryMeleeWeaponOffsetNodeInUse),
+			DVB_VR_SLOT(secondaryWandNode),
+			DVB_VR_SLOT(point002Node),
+			DVB_VR_SLOT(workshopPalletNode),
+			DVB_VR_SLOT(workshopPalletSlider),
+			DVB_VR_SLOT(secondaryUIOffsetNode),
+			DVB_VR_SLOT(secondaryMeleeWeaponOffsetNode),
+			DVB_VR_SLOT(secondaryUnarmedPowerArmorWeaponOffsetNode),
+			DVB_VR_SLOT(secondaryAimNode),
+			DVB_VR_SLOT(pipboyParentNode),
+			DVB_VR_SLOT(pipboyRootNIFOnlyNode),
+			DVB_VR_SLOT(screenNode),
+			DVB_VR_SLOT(pipboyLightParentNode),
+			DVB_VR_SLOT(unk7C8),
+			DVB_VR_SLOT(scopeParentNode),
+			DVB_VR_SLOT(compassDialsNode),
+			DVB_VR_SLOT(hmdNode),
+			DVB_VR_SLOT(offscreenHmdNode),
+			DVB_VR_SLOT(uprightHmdNode),
+			DVB_VR_SLOT(uprightHmdLagNode),
+			DVB_VR_SLOT(blackSphereNode),
+			DVB_VR_SLOT(headLightParentNode),
+			DVB_VR_SLOT(unk810),
+			DVB_VR_SLOT(weaponLeftNode),
+			DVB_VR_SLOT(lockPickParentNode),
 		};
+#undef DVB_VR_SLOT
 
 		// The framework's sDumpDataOnceNames, for anyone arriving with those in hand.
 		// "world" is deliberately absent: the framework reaches it as the scope camera's
@@ -281,11 +280,11 @@ namespace dvb
 
 		Resolved FirstPersonRoot()
 		{
-			auto*      player = RequirePlayer();
-			const bool vr = REL::Module::IsVR();
-			const auto offset = vr ? kFirstPerson3DVR : kFirstPerson3DFlat;
-			return FromPointer("firstPerson", ReadQWordAt(player, offset),
-				json{ { "via", "PlayerCharacter::firstPerson3D" }, { "offset", Hex(offset) }, { "layout", vr ? "vr" : "flat" } });
+			auto*       player = RequirePlayer();
+			const auto& field = player->GetFirstPerson3D();
+			const auto  offset = reinterpret_cast<std::uintptr_t>(&field) - reinterpret_cast<std::uintptr_t>(player);
+			return FromPointer("firstPerson", ReadQWordAt(&field, 0),
+				json{ { "via", "PlayerCharacter::firstPerson3D" }, { "offset", Hex(offset) }, { "layout", REL::Module::IsVR() ? "vr" : "flat" } });
 		}
 
 		// The top of the graph the player's 3D hangs in, reached by walking parents —
@@ -316,9 +315,13 @@ namespace dvb
 
 		Resolved VRSlotRoot(const Slot& a_slot)
 		{
-			auto* player = RequirePlayer();
-			return FromPointer(a_slot.name, ReadQWordAt(player, a_slot.offset),
-				json{ { "via", "RE::VRPlayerNodes" }, { "offset", Hex(a_slot.offset) } });
+			auto*       player = RequirePlayer();
+			const auto* nodes = player->GetVRNodes();
+			if (!nodes)
+				throw ToolError(404, std::format("nodes: '{}' is a VR player node; this is flat Fallout 4", a_slot.name));
+			const auto table = reinterpret_cast<std::uintptr_t>(nodes) - reinterpret_cast<std::uintptr_t>(player);
+			return FromPointer(a_slot.name, ReadQWordAt(nodes, a_slot.offset),
+				json{ { "via", "RE::VRPlayerNodes" }, { "offset", Hex(table + a_slot.offset) } });
 		}
 
 		std::string ValidRootNames()
