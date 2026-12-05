@@ -467,13 +467,10 @@ namespace dvb
 		}
 
 		// The console's selected reference (prid, or a click), which a command without an
-		// explicit `ref.` runs against. CommonLibF4 has only its flat-OG id, 170742, which
-		// the VR address library also maps (0x5B3CC50); next-gen has no such id and
-		// resolving a missing one is a CTD, so there it is left unset.
+		// explicit `ref.` runs against: CommonLibF4VR's RelocationID(170742, 2701395), which
+		// the VR address library maps too (0x5B3CC50).
 		RE::NiPointer<RE::TESObjectREFR> ConsolePickRef()
 		{
-			if (REL::Module::IsNG())
-				return nullptr;
 			return RE::Console::GetPickRef().get();
 		}
 

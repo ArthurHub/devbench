@@ -121,8 +121,8 @@ namespace dvb::host
 		auto dir = F4SE::log::log_directory();
 		if (!dir)
 			return {};
-		// F4SEVR's resolver can land on the flat-rim folder; correct it the same way
-		// the plugin's own log setup does, so the `log` tool and the log file agree.
+		// F4SEVR's resolver can land on the flat-rim folder. The plugin's own log file
+		// comes from here too, so the `log` tool and the log file agree.
 		const auto gamePath = REL::Module::IsVR() ? "Fallout4VR/F4SE" : "Fallout4/F4SE";
 		if (!dir->generic_string().ends_with(gamePath))
 			return dir->parent_path().append(gamePath);

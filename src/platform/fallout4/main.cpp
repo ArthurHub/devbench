@@ -3,6 +3,7 @@
 
 #include "core/Config.h"
 #include "core/GameState.h"
+#include "core/Host.h"
 #include "core/HostApi.h"
 #include "core/Server.h"
 #include "core/VRInput.h"
@@ -69,17 +70,13 @@ namespace
 
 	void InitLogging()
 	{
-		auto path = F4SE::log::log_directory();
-		if (!path)
+		// The host seam's folder, with its fix for F4SEVR's resolver landing on the wrong game.
+		auto path = dvb::host::LogDir();
+		if (path.empty())
 			return;
-		// F4SEVR's log_directory can come back pointing at the wrong game folder; the
-		// same correction every FO4VR plugin carries.
-		const auto gamePath = REL::Module::IsVR() ? "Fallout4VR/F4SE" : "Fallout4/F4SE";
-		if (!path->generic_string().ends_with(gamePath))
-			path = path->parent_path().append(gamePath);
 
-		*path /= "devbench.log";
-		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
+		path /= "devbench.log";
+		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.string(), true);
 		auto log = std::make_shared<spdlog::logger>("global", std::move(sink));
 		log->set_level(spdlog::level::info);
 		log->flush_on(spdlog::level::info);
