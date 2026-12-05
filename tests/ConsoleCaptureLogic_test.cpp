@@ -608,6 +608,38 @@ TEST_CASE("commands that leave the world are recognised by their verb, any case"
 	CHECK(WorldLeavingVerb("QuitGame") == "quitgame");
 }
 
+TEST_CASE("a console load or save is parsed into its verb and unquoted name")
+{
+	using dvb::ConsoleLogCapture::ParseSaveLoadCommand;
+	const auto load = ParseSaveLoadCommand("  LOAD  \"my save\"  ");
+	CHECK(load && load->verb == "load" && load->name == "my save");
+	const auto save = ParseSaveLoadCommand("save Quick1");
+	CHECK(save && save->verb == "save" && save->name == "Quick1");
+	const auto bare = ParseSaveLoadCommand("load");
+	CHECK(bare && bare->name.empty());
+	CHECK(!ParseSaveLoadCommand("loadgame x"));
+	CHECK(!ParseSaveLoadCommand("player.save x"));
+	CHECK(!ParseSaveLoadCommand("savefile x"));
+	CHECK(!ParseSaveLoadCommand("   "));
+}
+
+TEST_CASE("a save name must be a plain file stem")
+{
+	using dvb::ConsoleLogCapture::SaveNameProblem;
+	CHECK(SaveNameProblem("Exitsave0_5AE1CFB8_74657374_Commonwealth_000008_20261127221906_1_2").empty());
+	CHECK(SaveNameProblem("devbench test").empty());
+	CHECK(!SaveNameProblem("").empty());
+	CHECK(!SaveNameProblem(" lead").empty());
+	CHECK(!SaveNameProblem("trail ").empty());
+	CHECK(!SaveNameProblem("dot.").empty());
+	CHECK(!SaveNameProblem("a\\b").empty());
+	CHECK(!SaveNameProblem("a/b").empty());
+	CHECK(!SaveNameProblem("a\"b").empty());
+	CHECK(!SaveNameProblem("a;b").empty());
+	CHECK(!SaveNameProblem("a:b").empty());
+	CHECK(!SaveNameProblem("a\tb").empty());
+}
+
 TEST_CASE("other commands, and verbs that only start like one, run inline")
 {
 	using dvb::ConsoleLogCapture::WorldLeavingVerb;

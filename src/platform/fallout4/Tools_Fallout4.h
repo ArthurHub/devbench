@@ -18,7 +18,7 @@ namespace dvb
 	class ToolRegistry;
 	class EventBus;
 
-	/// Register the Fallout 4 game tools (`inspect`, `console`, `menu`, `nodes`, `input`, `player`). The
+	/// Register the Fallout 4 game tools (`inspect`, `console`, `menu`, `nodes`, `input`, `player`, `game`). The
 	/// game-agnostic tools (`ping`, `memory`, `log`) come from
 	/// dvb::tools::RegisterCommonTools.
 	void RegisterGameTools(ToolRegistry& a_registry, EventBus& a_events);
@@ -31,6 +31,12 @@ namespace dvb
 
 	/// Register `player` (power armor). Called by RegisterGameTools.
 	void RegisterPlayerTool(ToolRegistry& a_registry);
+
+	/// Register `game` (list, load and save games). Called by RegisterGameTools.
+	void RegisterGameSaveTool(ToolRegistry& a_registry);
+
+	/// Any thread. Runs one `game` tool action (Game_Fallout4.cpp); the console's load and save use it.
+	json GameSaveHandler(const json& a_args);
 
 	/// Main thread. Runs console commands now and returns their output (Tools_Fallout4.cpp).
 	json RunConsoleCapture(const std::string& a_command, std::size_t a_maxLines);

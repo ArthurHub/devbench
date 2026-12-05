@@ -101,6 +101,22 @@ namespace dvb::ConsoleLogCapture
 	/// The verb is the command's first token, compared without regard to case.
 	std::string WorldLeavingVerb(std::string_view a_command);
 
+	/// A Fallout 4 console `load` or `save` command.
+	struct SaveLoadCommand
+	{
+		std::string verb;  ///< "load" or "save"
+		std::string name;  ///< trimmed, outer double quotes removed; empty when none was given
+	};
+
+	/// The save or load in one console command (not a ';' line), or nullopt for any other
+	/// command. The verb is the first token, compared without regard to case.
+	std::optional<SaveLoadCommand> ParseSaveLoadCommand(std::string_view a_command);
+
+	/// Why a_name cannot name a save file, or empty when it can. A save name is a file stem the
+	/// console takes as one argument: no path separators, quotes or characters Windows forbids
+	/// in a file name, and no leading or trailing space.
+	std::string SaveNameProblem(std::string_view a_name);
+
 	/// a_text with every byte that is not part of a well-formed UTF-8 sequence written as \xNN.
 	/// The JSON serialiser throws on invalid UTF-8, and the game's text is not guaranteed to be.
 	std::string EscapeInvalidUtf8(std::string_view a_text);

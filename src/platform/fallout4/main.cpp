@@ -238,6 +238,31 @@ namespace
 		}
 	}
 
+	/**
+	 * The `lifecycle` event an F4SE message is published as, with Skyrim's names, or null for a
+	 * message that is not one. postLoadGame is how a caller knows a queued load finished.
+	 */
+	const char* LifecycleEvent(std::uint32_t a_type)
+	{
+		using M = F4SE::MessagingInterface;
+		switch (a_type) {
+		case M::kGameDataReady:
+			return "dataLoaded";
+		case M::kNewGame:
+			return "newGame";
+		case M::kPreLoadGame:
+			return "preLoadGame";
+		case M::kPostLoadGame:
+			return "postLoadGame";
+		case M::kPostSaveGame:
+			return "saveGame";
+		case M::kDeleteGame:
+			return "deleteGame";
+		default:
+			return nullptr;
+		}
+	}
+
 	void MessageHandler(F4SE::MessagingInterface::Message* a_msg)
 	{
 		if (!a_msg)
@@ -303,6 +328,11 @@ namespace
 		if (g_server && (a_msg->type == F4SE::MessagingInterface::kGameDataReady ||
 							a_msg->type == F4SE::MessagingInterface::kGameLoaded))
 			InstallVRInput(a_msg->type == F4SE::MessagingInterface::kGameLoaded);
+
+		if (g_server) {
+			if (const char* event = LifecycleEvent(a_msg->type))
+				g_server->Events().Publish("lifecycle", dvb::json{ { "event", event } });
+		}
 
 		// Never carry an injected tracked set across a scene reset.
 		if (g_server) {

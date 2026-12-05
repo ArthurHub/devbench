@@ -588,6 +588,20 @@ namespace dvb
 			const auto maxLines = static_cast<std::size_t>(std::clamp<std::int64_t>(
 				a_args.value("maxLines", static_cast<std::int64_t>(kConsoleDefaultLines)), 1, kConsoleMaxLines));
 
+			// load and save go to the `game` tool, which checks the save exists as the game sees it:
+			// the console drops a load of an unknown name without a word.
+			const auto commands = ConsoleLogCapture::SplitConsoleCommands(command);
+			for (const auto& one : commands) {
+				const auto saveLoad = ConsoleLogCapture::ParseSaveLoadCommand(one);
+				if (!saveLoad)
+					continue;
+				if (commands.size() != 1)
+					throw ToolError(400, std::format("console: run '{}' on its own; it goes to the `game` tool", saveLoad->verb));
+				json out = GameSaveHandler(json{ { "action", saveLoad->verb }, { "name", saveLoad->name } });
+				out["redirected"] = "game";
+				return out;
+			}
+
 			// Checked BEFORE running: a modal open at submission time is what makes a
 			// state-machine command (coc, ...) silently no-op without printing anything.
 			const bool blocked = IsMessageBoxOpen();
@@ -837,6 +851,7 @@ namespace dvb
 		a_registry.Register(BuildInspectDescriptor(), &InspectHandler);
 		RegisterInputTool(a_registry);
 		RegisterPlayerTool(a_registry);
+		RegisterGameSaveTool(a_registry);
 
 		// When a plugin registers an inspect kind, rebuild the descriptor so the kind is in
 		// tools/list from the next call (re-registering also fires tools/list_changed).
@@ -869,7 +884,9 @@ namespace dvb
 				"`bufferNearlyFull` means lines may have been dropped by that limit. Several commands separated by ';' run in order, as in the console; "
 				"`compiled` is false if any did not compile. A ForEachRef[...] block needs capture=false, "
 				"which queues the line exactly as if typed; it then runs on a later frame and returns no "
-				"output (queued=true). A line with a command that leaves the current world (load, "
+				"output (queued=true). `load <name>` and `save <name>` go to the `game` tool "
+				"(redirected='game'), which first checks the save exists as the game sees it; run them on their "
+				"own, not in a ';' line. A line with a command that leaves the current world ("
 				"coc/CenterOnCell, cow/CenterOnWorld, qqq/QuitGame) is always queued that way, even with "
 				"capture=true, and the note says so: run inline, an in-game load can hang the game for "
 				"good. Wait for the load yourself afterwards. `blocked` is true if a "

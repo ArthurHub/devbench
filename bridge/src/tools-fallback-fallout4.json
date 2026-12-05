@@ -226,7 +226,7 @@
     },
     {
       "name": "console",
-      "description": "Run a Fallout 4 console command and return what it printed: { executed, command, compiled, captured, count, lines, blocked, queued }. By default (capture=true) the command is compiled and run right away on the main thread, against the console's selected reference, and its output is read from the engine's console buffer in that same task, so `lines` holds this command's output only, complete even when it prints many lines at once (player.showinventory, sqv), with blank lines dropped; one call, no separate read. At most maxLines (default 200, max 5000), the most recent; `omitted` counts the rest. compiled=false means the command did not compile (the reason is in `lines`); captured=true with no lines means it printed nothing; captured=false means the buffer could not be read. Until the Console menu is first created the engine's buffer only fills, and past 64 KB it drops every print, so a capture that finds the menu missing creates it first (shown and hidden at once; `madeConsoleMenu` says whether that worked). `bufferNearlyFull` means lines may have been dropped by that limit. Several commands separated by ';' run in order, as in the console; `compiled` is false if any did not compile. A ForEachRef[...] block needs capture=false, which queues the line exactly as if typed; it then runs on a later frame and returns no output (queued=true). A line with a command that leaves the current world (load, coc/CenterOnCell, cow/CenterOnWorld, qqq/QuitGame) is always queued that way, even with capture=true, and the note says so: run inline, an in-game load can hang the game for good. Wait for the load yourself afterwards. `blocked` is true if a modal (MessageBoxMenu) was open at submission time — many state-machine commands (coc, ...) silently no-op behind one rather than erroring; see `menu` to describe/dismiss it. Non-UTF-8 bytes come back escaped as \\xNN.",
+      "description": "Run a Fallout 4 console command and return what it printed: { executed, command, compiled, captured, count, lines, blocked, queued }. By default (capture=true) the command is compiled and run right away on the main thread, against the console's selected reference, and its output is read from the engine's console buffer in that same task, so `lines` holds this command's output only, complete even when it prints many lines at once (player.showinventory, sqv), with blank lines dropped; one call, no separate read. At most maxLines (default 200, max 5000), the most recent; `omitted` counts the rest. compiled=false means the command did not compile (the reason is in `lines`); captured=true with no lines means it printed nothing; captured=false means the buffer could not be read. Until the Console menu is first created the engine's buffer only fills, and past 64 KB it drops every print, so a capture that finds the menu missing creates it first (shown and hidden at once; `madeConsoleMenu` says whether that worked). `bufferNearlyFull` means lines may have been dropped by that limit. Several commands separated by ';' run in order, as in the console; `compiled` is false if any did not compile. A ForEachRef[...] block needs capture=false, which queues the line exactly as if typed; it then runs on a later frame and returns no output (queued=true). `load <name>` and `save <name>` go to the `game` tool (redirected='game'), which first checks the save exists as the game sees it; run them on their own, not in a ';' line. A line with a command that leaves the current world (coc/CenterOnCell, cow/CenterOnWorld, qqq/QuitGame) is always queued that way, even with capture=true, and the note says so: run inline, an in-game load can hang the game for good. Wait for the load yourself afterwards. `blocked` is true if a modal (MessageBoxMenu) was open at submission time — many state-machine commands (coc, ...) silently no-op behind one rather than erroring; see `menu` to describe/dismiss it. Non-UTF-8 bytes come back escaped as \\xNN.",
       "inputSchema": {
         "properties": {
           "capture": {
@@ -504,6 +504,37 @@
           "wait": {
             "description": "enterPowerArmor / exitPowerArmor / drawWeapon / sheatheWeapon: wait for the engine state to flip (default true)",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "game",
+      "description": "List, load and save Fallout 4 games. action='list' (default) gives the saves the game sees, newest first: { dir, count, returned, truncated, saves: [{ name, mtimeUnix }] }, with 'filter' (case-insensitive substring) and 'limit'. Under MO2 with profile-local saves these are the profile's saves, not the real My Games folder's. action='load' loads the save 'name' (a name from list, 404 when the game has no such save); action='loadLast' loads the newest. action='save' saves to 'name' (a file stem). Load and save are queued as if typed in the console and finish on a later frame: watch the `lifecycle` events postLoadGame / saveGame. `blocked` is true when a MessageBoxMenu was open, behind which the engine drops them. The `console` tool's load and save commands come here. 'dir' lists another folder.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "description": "default 'list'",
+            "enum": ["list", "load", "loadLast", "save"],
+            "type": "string"
+          },
+          "dir": {
+            "description": "list only: a folder to list in place of the game's save folder",
+            "type": "string"
+          },
+          "filter": {
+            "description": "list: case-insensitive substring of the name",
+            "type": "string"
+          },
+          "limit": {
+            "description": "list: at most this many, newest first",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "description": "load / save: the save's name (file stem, no .fos)",
+            "type": "string"
           }
         },
         "type": "object"

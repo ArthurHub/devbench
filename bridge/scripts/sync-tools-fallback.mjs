@@ -61,6 +61,7 @@ const FAMILIES = {
       "files",
       "input",
       "player",
+      "game",
       "quit",
     ]),
   },

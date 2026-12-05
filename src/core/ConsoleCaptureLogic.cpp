@@ -266,6 +266,41 @@ namespace dvb::ConsoleLogCapture
 		return {};
 	}
 
+	std::optional<SaveLoadCommand> ParseSaveLoadCommand(std::string_view a_command)
+	{
+		const auto first = a_command.find_first_not_of(" \t");
+		if (first == std::string_view::npos)
+			return std::nullopt;
+		const auto  end = a_command.find_first_of(" \t", first);
+		std::string verb(a_command.substr(first, end == std::string_view::npos ? std::string_view::npos : end - first));
+		for (auto& c : verb)
+			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		if (verb != "load" && verb != "save")
+			return std::nullopt;
+
+		std::string_view rest = end == std::string_view::npos ? std::string_view{} : a_command.substr(end);
+		const auto       b = rest.find_first_not_of(" \t");
+		rest = b == std::string_view::npos ? std::string_view{} : rest.substr(b, rest.find_last_not_of(" \t") - b + 1);
+		if (rest.size() >= 2 && rest.front() == '"' && rest.back() == '"')
+			rest = rest.substr(1, rest.size() - 2);
+		return SaveLoadCommand{ std::move(verb), std::string(rest) };
+	}
+
+	std::string SaveNameProblem(std::string_view a_name)
+	{
+		if (a_name.empty())
+			return "the save name is empty";
+		if (a_name.front() == ' ' || a_name.back() == ' ' || a_name.back() == '.')
+			return "a save name cannot start or end with a space, or end with '.'";
+		for (const char c : a_name) {
+			if (static_cast<unsigned char>(c) < 0x20)
+				return "a save name cannot contain a control character";
+			if (std::string_view("\"\\/:*?<>|;").find(c) != std::string_view::npos)
+				return std::format("a save name cannot contain '{}'", c);
+		}
+		return {};
+	}
+
 	std::string EscapeInvalidUtf8(std::string_view a_text)
 	{
 		static constexpr char kHex[] = "0123456789ABCDEF";
