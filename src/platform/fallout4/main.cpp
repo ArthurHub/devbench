@@ -36,9 +36,9 @@ extern "C" __declspec(dllexport) const void* DevBench_GetMainThreadApi()
 
 // devbench, Fallout 4 / Fallout 4 VR entry point.
 //
-// One DLL serves both runtimes: CommonLibF4 (rollingrock fork) resolves per-runtime
-// addresses at load, exactly as CommonLibSSE-NG does for Skyrim SE/AE/VR, so there is
-// no separate VR build to keep in step.
+// One DLL serves every runtime (old-gen 1.10.163, next-gen 1.10.984, 1.11.x, VR 1.2.72):
+// CommonLibF4VR's cross build resolves per-runtime addresses at load, as CommonLibSSE-NG
+// does for Skyrim SE/AE/VR, so there is no separate VR build to keep in step.
 
 namespace
 {
@@ -298,6 +298,39 @@ namespace dvb::platform
 	void InstallMainThreadQueue();  // MainThread.cpp
 }
 
+namespace
+{
+	/**
+	 * The version data F4SE for 1.10.980 and later loads a plugin by, in place of F4SEPlugin_Query.
+	 * F4SE for 1.10.984 reads the 1.10.980 flags and F4SE for 1.11.x the 1.11.137 ones, so both
+	 * are set. F4SE reads it from the DLL mapped as data, before any code runs: constant-initialized.
+	 */
+	constexpr F4SE::PluginVersionData MakeVersionData()
+	{
+		F4SE::PluginVersionData data{};
+		data.PluginVersion({ DEVBENCH_VERSION_MAJOR, DEVBENCH_VERSION_MINOR, DEVBENCH_VERSION_PATCH });
+		data.PluginName("devbench");
+		data.UsesAddressLibrary(true);
+		data.UsesAddressLibraryAE(true);
+		data.UsesSigScanning(false);
+		data.IsLayoutDependent(true);
+		data.IsLayoutDependentAE(true);
+		data.CompatibleVersions({ F4SE::RUNTIME_1_10_984, F4SE::RUNTIME_1_11_240 });
+		return data;
+	}
+
+	/**
+	 * The runtimes F4SEPlugin_Query accepts: old-gen 1.10.163 and VR 1.2.72 or later, the two
+	 * whose F4SE still calls the query. Next-gen and 1.11.x load through F4SEPlugin_Version.
+	 */
+	bool IsSupportedQueryRuntime(const REL::Version& a_runtime)
+	{
+		return REL::Module::IsVR() ? a_runtime >= F4SE::RUNTIME_LATEST_VR : a_runtime == F4SE::RUNTIME_1_10_163;
+	}
+}
+
+extern "C" DLLEXPORT constinit auto F4SEPlugin_Version = MakeVersionData();
+
 extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(const F4SE::QueryInterface* a_f4se, F4SE::PluginInfo* a_info)
 {
 	a_info->infoVersion = F4SE::PluginInfo::kVersion;
@@ -307,11 +340,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(const F4SE::QueryInterface* a
 	if (a_f4se->IsEditor())
 		return false;
 
-	const auto ver = a_f4se->RuntimeVersion();
-	if (ver < (REL::Module::IsF4() ? F4SE::RUNTIME_LATEST : F4SE::RUNTIME_LATEST_VR))
-		return false;
-
-	return true;
+	return IsSupportedQueryRuntime(a_f4se->RuntimeVersion());
 }
 
 extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f4se)

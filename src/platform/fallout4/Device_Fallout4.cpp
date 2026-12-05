@@ -19,7 +19,8 @@
 //
 // Resolution still differs per runtime, because the VR address library does not
 // cover the renderer id:
-//   * Fallout 4     REL::ID(1235449) via CommonLibF4's singleton (a RendererData**).
+//   * Fallout 4     RelocationID(1235449, 2704429), CommonLibF4VR's singleton (a
+//                   RendererData**), old-gen and next-gen IDs (1.11.x takes next-gen's).
 //   * Fallout 4 VR  the Renderer instance at its measured image offset, +0x10.
 //
 // Nothing here is trusted on faith: Resolve() validates the device, the context and
@@ -78,8 +79,8 @@ namespace
 			rendererData = REL::Module::get().base() + kRendererInstanceVR + kRendererDataOffset;
 		} else {
 			try {
-				// REL::ID(1235449) is a RendererData** — the global holding the pointer.
-				const auto     slot = REL::ID(1235449).address();
+				// A RendererData** — the global holding the pointer.
+				const auto     slot = REL::RelocationID(1235449, 2704429).address();
 				std::uintptr_t p = 0;
 				if (dvb::mem::SafeRead(reinterpret_cast<const void*>(slot), &p, sizeof(p)))
 					rendererData = p;

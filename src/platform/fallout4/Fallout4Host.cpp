@@ -72,7 +72,8 @@ namespace dvb::game
 	//
 	// Resolution differs per runtime, and only the flat-rim path is address-library
 	// backed:
-	//   * Fallout 4      REL::ID(600795) — CommonLibF4's BSGraphics::State singleton.
+	//   * Fallout 4      RelocationID(600795, 2704621) — CommonLibF4VR's BSGraphics::State
+	//                    singleton, old-gen and next-gen IDs (1.11.x takes next-gen's).
 	//   * Fallout 4 VR   the VR address library does not cover that id, so the state
 	//                    block is taken from its measured image offset. That offset
 	//                    was established in the FO4VR scope investigation and is
@@ -93,7 +94,7 @@ namespace dvb::game
 				state = REL::Module::get().base() + kStateOffsetVR;
 			} else {
 				try {
-					state = REL::ID(600795).address();
+					state = REL::RelocationID(600795, 2704621).address();
 				} catch (...) {
 					return nullptr;
 				}
