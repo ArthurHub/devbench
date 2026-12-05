@@ -248,12 +248,12 @@
     },
     {
       "name": "nodes",
-      "description": "Walk the live scene graph (NiAVObject/NiNode) — the on-demand, JSON form of the F4VR Common Framework's sDumpDataOnceNames dumps, available to any mod without an INI edit. Runs on the main thread. Every node is reported as { name, type, address, hidden } — `type` is the object's real class from its RTTI, and `address` pastes into the `memory` tool. Transforms are { pos:[x,y,z], scale } (plus rot rows when asked), rounded to 1e-4, with NaN/Inf as strings. actions: 'roots' (default) → the named starting points and what each currently holds: scene (top of the graph the player is in), player (third-person 3D), firstPerson, and on VR every RE::VRPlayerNodes slot (hmdNode, primaryWandNode, pipboyRootNIFOnlyNode, primaryWeaponScopeCamera, ...). A slot that holds something that is not a node is reported as `refused`, never followed. 'tree' (root default 'player', or address; maxDepth default 6 ≤ 64; maxNodes default 500 ≤ 5000; rotation) → nested { ..., childCount, local, world, children } — a node with unexpanded children says `depthCut`, one cut by maxNodes says `partial`, and `capped` is set at the top. 'find' (name = whole name, or contains = substring, both case-insensitive; root default 'scene'; limit default 50) → matches with their path and world transform; `limited` = more matches exist, `visitCapped` = the graph was not fully searched. 'get' (address | root | name = first match under root) → one node in full: local/world with rotation, flags, worldBound, ancestors (nearest first), children. 'geometry' (root default 'player') → a BSFadeNode's flattened geometry list with each shape's hidden bit. The framework's dump names work as root aliases: all_nodes→scene, skelly→player, fp_skelly→firstPerson, pipboy→pipboyRootNIFOnlyNode.",
+      "description": "Walk the live scene graph (NiAVObject/NiNode) — the on-demand, JSON form of the F4VR Common Framework's sDumpDataOnceNames dumps, available to any mod without an INI edit. Runs on the main thread. Every node is reported as { name, type, address, hidden } — `type` is the object's real class from its RTTI, and `address` pastes into the `memory` tool. Transforms are { pos:[x,y,z], scale } (plus rot rows when asked), rounded to 1e-4, with NaN/Inf as strings. actions: 'roots' (default) → the named starting points and what each currently holds: scene (top of the graph the player is in), player (third-person 3D), firstPerson, and on VR every RE::VRPlayerNodes slot (hmdNode, primaryWandNode, pipboyRootNIFOnlyNode, primaryWeaponScopeCamera, ...). A slot that holds something that is not a node is reported as `refused`, never followed. 'tree' (root default 'player', or address; maxDepth default 6 ≤ 64; maxNodes default 500 ≤ 5000; rotation) → nested { ..., childCount, local, world, children } — a node with unexpanded children says `depthCut`, one cut by maxNodes says `partial`, and `capped` is set at the top. 'find' (name = whole name, or contains = substring, both case-insensitive; root default 'scene'; limit default 50) → matches with their path and world transform; `limited` = more matches exist, `visitCapped` = the graph was not fully searched. 'get' (address | root | name = first match under root) → one node in full: local/world with rotation, flags, worldBound, ancestors (nearest first), children. 'geometry' (root default 'player') → a BSFadeNode's flattened geometry list with each shape's hidden bit. 'set' (the node as for 'get'; hidden = true hides it, false shows it) → the node's brief form after the write plus previous:{ hidden }. It writes the hidden bit only and is not undone by devbench: set it back, or reload the 3D, to restore. A mod that drives that node's visibility may overwrite it on its next update. The framework's dump names work as root aliases: all_nodes→scene, skelly→player, fp_skelly→firstPerson, pipboy→pipboyRootNIFOnlyNode.",
       "inputSchema": {
         "properties": {
           "action": {
             "description": "default 'roots'",
-            "enum": ["roots", "tree", "find", "get", "geometry"],
+            "enum": ["roots", "tree", "find", "get", "geometry", "set"],
             "type": "string"
           },
           "address": {
@@ -263,6 +263,10 @@
           "contains": {
             "description": "find: substring of the node name, case-insensitive",
             "type": "string"
+          },
+          "hidden": {
+            "description": "set: true hides the node (flags bit 0), false shows it",
+            "type": "boolean"
           },
           "limit": {
             "description": "find: max matches, default 50, max 500",
@@ -277,7 +281,7 @@
             "type": "integer"
           },
           "name": {
-            "description": "find/get: whole node name, case-insensitive",
+            "description": "find/get/set: whole node name, case-insensitive",
             "type": "string"
           },
           "root": {
@@ -290,8 +294,7 @@
           }
         },
         "type": "object"
-      },
-      "readOnly": true
+      }
     },
     {
       "name": "input",
@@ -467,7 +470,7 @@
           },
           "radius": {
             "description": "findPowerArmor, or enterPowerArmor / stepIn without formId: how far to look, in game units (default 500)",
-            "maximum": 20000.0,
+            "maximum": 20000,
             "minimum": 1,
             "type": "number"
           },

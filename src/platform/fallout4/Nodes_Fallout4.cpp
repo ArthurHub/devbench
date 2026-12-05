@@ -574,24 +574,30 @@ namespace dvb
 			};
 		}
 
-		json Get(const json& a_args)
+		/**
+		 * The one node an action works on: `name` is the first match under root (default:
+		 * the whole scene), so "get HMDNode" is one call instead of find-then-get; otherwise
+		 * `address` or `root` itself. Fills a_start with how the start was reached.
+		 */
+		RE::NiAVObject* ResolveTarget(const json& a_args, json& a_start, const char* a_action)
 		{
-			json            start;
-			RE::NiAVObject* node = nullptr;
-			// `name` = the first match under root (default: the whole scene), so "get
-			// HMDNode" is one call instead of find-then-get.
 			if (const std::string name = a_args.value("name", std::string{}); !name.empty()) {
-				auto*        root = ResolveStart(a_args, "scene", start);
+				auto*        root = ResolveStart(a_args, "scene", a_start);
 				const Search s = SearchUnder(root, name, {}, 1);
 				if (s.matches.empty())
-					throw ToolError(404, std::format("nodes get: no node named '{}' under '{}' ({} visited{})", name, NameOf(root), s.visited,
+					throw ToolError(404, std::format("nodes {}: no node named '{}' under '{}' ({} visited{})", a_action, name, NameOf(root), s.visited,
 											 s.visitCapped ? ", search capped" : ""));
-				node = s.matches.front();
-			} else {
-				if (!a_args.contains("address") && !a_args.contains("root"))
-					throw ToolError(400, "nodes get: give 'address', 'root', or 'name'");
-				node = ResolveStart(a_args, "player", start);
+				return s.matches.front();
 			}
+			if (!a_args.contains("address") && !a_args.contains("root"))
+				throw ToolError(400, std::format("nodes {}: give 'address', 'root', or 'name'", a_action));
+			return ResolveStart(a_args, "player", a_start);
+		}
+
+		json Get(const json& a_args)
+		{
+			json  start;
+			auto* node = ResolveTarget(a_args, start, "get");
 
 			json out = Summary(node, true);
 			out["start"] = std::move(start);
@@ -644,11 +650,35 @@ namespace dvb
 			return json{ { "start", std::move(start) }, { "node", Brief(root) }, { "count", count }, { "geometry", std::move(shapes) } };
 		}
 
+		/**
+		 * Hides or shows one node by its hidden bit (flags bit 0, app-culled), written
+		 * directly as the F4VR Common Framework's setNodeVisibility does: no virtual call,
+		 * and NiAVObject::flags sits at the same offset on flat and VR. The engine keeps the
+		 * bit until something sets it again, so a mod that drives visibility can undo this.
+		 */
+		json Set(const json& a_args, bool a_hidden)
+		{
+			json       start;
+			auto*      node = ResolveTarget(a_args, start, "set");
+			const bool previous = (node->flags.flags & 1) != 0;
+			node->flags.flags = a_hidden ? (node->flags.flags | 1) : (node->flags.flags & ~std::uint64_t{ 1 });
+			json out = Brief(node);
+			out["start"] = std::move(start);
+			out["previous"] = json{ { "hidden", previous } };
+			return out;
+		}
+
 		json NodesHandler(const json& a_args, const ToolContext&)
 		{
 			const std::string action = a_args.value("action", std::string("roots"));
-			if (action != "roots" && action != "tree" && action != "find" && action != "get" && action != "geometry")
-				throw ToolError(400, std::format("nodes: unknown action '{}' (roots|tree|find|get|geometry)", action));
+			if (action != "roots" && action != "tree" && action != "find" && action != "get" && action != "geometry" && action != "set")
+				throw ToolError(400, std::format("nodes: unknown action '{}' (roots|tree|find|get|geometry|set)", action));
+			if (action == "set") {
+				if (!a_args.contains("hidden") || !a_args["hidden"].is_boolean())
+					throw ToolError(400, "nodes set: give 'hidden' (true hides the node, false shows it)");
+				const bool hidden = a_args["hidden"].get<bool>();
+				return MainThread::RunAndWait([a_args, hidden]() -> json { return Set(a_args, hidden); });
+			}
 
 			return MainThread::RunAndWait([action, a_args]() -> json {
 				if (action == "roots")
@@ -691,15 +721,20 @@ namespace dvb
 			"with rotation, flags, worldBound, ancestors (nearest first), children. "
 			"'geometry' (root default 'player') → a BSFadeNode's flattened geometry list with each "
 			"shape's hidden bit. "
+			"'set' (the node as for 'get'; hidden = true hides it, false shows it) → the node's "
+			"brief form after the write plus previous:{ hidden }. It writes the hidden bit only and "
+			"is not undone by devbench: set it back, or reload the 3D, to restore. A mod that drives "
+			"that node's visibility may overwrite it on its next update. "
 			"The framework's dump names work as root aliases: all_nodes→scene, skelly→player, "
 			"fp_skelly→firstPerson, pipboy→pipboyRootNIFOnlyNode.";
 		nodes.inputSchema = json{
 			{ "type", "object" },
 			{ "properties", json{
-								{ "action", json{ { "type", "string" }, { "enum", json::array({ "roots", "tree", "find", "get", "geometry" }) }, { "description", "default 'roots'" } } },
+								{ "action", json{ { "type", "string" }, { "enum", json::array({ "roots", "tree", "find", "get", "geometry", "set" }) }, { "description", "default 'roots'" } } },
 								{ "root", json{ { "type", "string" }, { "description", "named starting point (see action='roots'), case-insensitive" } } },
 								{ "address", json{ { "type", "string" }, { "description", "start at this node instead of a named root: an address expression as the `memory` tool takes it (e.g. a node address from an earlier result). Refused unless its RTTI says it is a NiAVObject." } } },
-								{ "name", json{ { "type", "string" }, { "description", "find/get: whole node name, case-insensitive" } } },
+								{ "name", json{ { "type", "string" }, { "description", "find/get/set: whole node name, case-insensitive" } } },
+								{ "hidden", json{ { "type", "boolean" }, { "description", "set: true hides the node (flags bit 0), false shows it" } } },
 								{ "contains", json{ { "type", "string" }, { "description", "find: substring of the node name, case-insensitive" } } },
 								{ "maxDepth", json{ { "type", "integer" }, { "description", "tree: levels below the start to expand, default 6, max 64" } } },
 								{ "maxNodes", json{ { "type", "integer" }, { "description", "tree: nodes to emit, default 500, max 5000" } } },
@@ -707,7 +742,6 @@ namespace dvb
 								{ "limit", json{ { "type", "integer" }, { "description", "find: max matches, default 50, max 500" } } },
 							} },
 		};
-		nodes.readOnly = true;
 		a_registry.Register(std::move(nodes), &NodesHandler);
 	}
 

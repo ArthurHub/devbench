@@ -347,7 +347,13 @@ irm $n -Method Post -ContentType application/json -Body '{"action":"tree","root"
 irm $n -Method Post -ContentType application/json -Body '{"action":"find","contains":"Wand"}'
 irm $n -Method Post -ContentType application/json -Body '{"action":"get","name":"HMDNode"}'
 irm $n -Method Post -ContentType application/json -Body '{"action":"geometry"}'
+irm $n -Method Post -ContentType application/json -Body '{"action":"set","name":"HMDNode","hidden":true}'
 ```
+
+`set` hides or shows one node (found as `get` finds it) by writing its hidden bit, flags bit 0,
+the way the F4VR Common Framework's `setNodeVisibility` does. It answers the node after the
+write plus `previous: { hidden }`, so a test can put it back. devbench never restores it on its
+own, and a mod that drives the same node's visibility can overwrite it on its next update.
 
 Starting points are `scene` (the top of the graph the player is in), `player` (third-person
 3D), `firstPerson`, and on VR every `RE::VRPlayerNodes` slot (`hmdNode`, `primaryWandNode`,
@@ -859,6 +865,9 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
   graph search for `HMDNode` land on the same address. The full scene (1554 nodes) dumps in
   28 ms of main-thread time. Refusals were confirmed live too, including a real
   `bhkNPCollisionObject` named rather than followed. Flat Fallout 4 is not yet run.
+  `set` was run on FO4VR 1.2.72 (2026-12-05, QASmoke): hiding `PrimaryWandNode` set flags
+  bit 0 (`0x…0e` → `0x…0f`), `get` read it back, and showing it cleared it again. That the
+  node actually disappears from the headset view was not looked at.
 - **`menu` and the `ui`/`blocking` fields on `inspect` are LIVE-TESTED on Fallout 4 VR
   (2026-08-17).** Detection, `console.blocked`, `describe` and `accept` all confirmed in
   a running game, including the whole recovery: summon the missing-masters modal →
