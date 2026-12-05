@@ -1,13 +1,23 @@
 #include "Tools_Fallout4.h"
 
+#include "core/GameState.h"
+#include "core/Host.h"
 #include "core/Json.h"
 #include "core/MainThread.h"
+#include "core/NodeRecordingLogic.h"
 #include "core/ToolRegistry.h"
 #include "core/tools/Memory.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <utility>
 
 // nodes: walk the live scene graph.
@@ -668,11 +678,282 @@ namespace dvb
 			return out;
 		}
 
+		// ---- track: per-frame world transforms -------------------------------------
+
+		using TrackTransform = std::array<float, 13>;
+
+		struct TrackFrame
+		{
+			int                                        frame;
+			long long                                  tMs;
+			std::vector<std::optional<TrackTransform>> nodes;
+		};
+
+		/**
+		 * The first node under a_root whose name equals each of a_names (case-insensitive),
+		 * in one depth-first pass that stops once all are found or kFindVisitCap is reached.
+		 * Unmatched names stay null.
+		 */
+		std::vector<RE::NiAVObject*> FindEach(RE::NiAVObject* a_root, const std::vector<std::string>& a_names)
+		{
+			std::vector<RE::NiAVObject*> found(a_names.size(), nullptr);
+			std::size_t                  remaining = a_names.size();
+			std::vector<RE::NiAVObject*> stack{ a_root };
+			int                          visited = 0;
+			while (!stack.empty() && remaining > 0 && visited < kFindVisitCap) {
+				auto* n = stack.back();
+				stack.pop_back();
+				++visited;
+				const auto name = NameOf(n);
+				for (std::size_t i = 0; i < a_names.size(); ++i) {
+					if (!found[i] && IEquals(name, a_names[i])) {
+						found[i] = n;
+						--remaining;
+					}
+				}
+				if (auto* node = n->IsNode()) {
+					auto& children = node->GetRuntimeData().children;
+					for (auto i = children.capacity(); i-- > 0;) {
+						if (auto* c = children[i].get())
+							stack.push_back(c);
+					}
+				}
+			}
+			return found;
+		}
+
+		/**
+		 * One tracking session. A task posted on devbench's main-thread queue samples and
+		 * posts itself again; the queue drains once per drawn frame (after Main::Swap) and a
+		 * task posted during a drain waits for the next one, so it samples once per frame.
+		 * The root and every name are looked up again each frame, so a node that is replaced
+		 * or unloaded reads as absent rather than through a stale pointer.
+		 */
+		class Tracker : public std::enable_shared_from_this<Tracker>
+		{
+		public:
+			Tracker(std::string a_root, std::vector<std::string> a_names, std::size_t a_maxFrames) :
+				m_root(std::move(a_root)), m_names(std::move(a_names)), m_maxFrames(a_maxFrames),
+				m_found(m_names.size(), 0), m_start(std::chrono::steady_clock::now()), m_startFrame(game::CurrentFrame())
+			{}
+
+			void Begin()
+			{
+				Schedule();
+			}
+
+			void End() { m_stopped.store(true); }
+
+			const std::string&              Root() const { return m_root; }
+			const std::vector<std::string>& Names() const { return m_names; }
+			int                             StartFrame() const { return m_startFrame; }
+			std::size_t                     MaxFrames() const { return m_maxFrames; }
+
+			/**
+			 * { frames, complete, absentRootFrames, found:{ name: frames found } }; complete
+			 * means maxFrames were taken and sampling stopped by itself.
+			 */
+			json Summary() const
+			{
+				std::lock_guard lock(m_mutex);
+				json            found = json::object();
+				for (std::size_t i = 0; i < m_names.size(); ++i)
+					found[m_names[i]] = m_found[i];
+				return json{ { "frames", m_frames.size() }, { "complete", m_frames.size() >= m_maxFrames },
+					{ "absentRootFrames", m_absentRoot }, { "found", std::move(found) } };
+			}
+
+			std::vector<TrackFrame> TakeFrames()
+			{
+				std::lock_guard lock(m_mutex);
+				return std::move(m_frames);
+			}
+
+		private:
+			void Schedule()
+			{
+				MainThread::Post([self = shared_from_this()]() { self->Tick(); });
+			}
+
+			void Tick()
+			{
+				if (m_stopped.load())
+					return;
+				const int frame = game::CurrentFrame();
+				// -1 (no frame counter) samples every drain; a repeated frame is skipped.
+				if (frame < 0 || frame != m_lastFrame) {
+					m_lastFrame = frame;
+					if (!Sample(frame))
+						return;  // maxFrames reached: stop posting
+				}
+				Schedule();
+			}
+
+			/**
+			 * Takes one frame. A root that cannot be resolved right now (no player, a load)
+			 * counts as an absent frame rather than ending the session. False once full.
+			 */
+			bool Sample(int a_frame)
+			{
+				RE::NiAVObject* root = nullptr;
+				try {
+					root = ResolveNamedRoot(m_root).node;
+				} catch (const std::exception&) {
+				}
+				TrackFrame f{ a_frame, std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_start).count(), {} };
+				const auto nodes = root ? FindEach(root, m_names) : std::vector<RE::NiAVObject*>(m_names.size(), nullptr);
+				f.nodes.reserve(nodes.size());
+				for (auto* node : nodes) {
+					if (!node) {
+						f.nodes.emplace_back(std::nullopt);
+						continue;
+					}
+					const auto&    w = node->world;
+					TrackTransform t{ w.translate.x, w.translate.y, w.translate.z };
+					for (std::size_t r = 0; r < 3; ++r)
+						for (std::size_t c = 0; c < 3; ++c)
+							t[3 + r * 3 + c] = w.rotate.entry[r][c];
+					t[12] = w.scale;
+					f.nodes.emplace_back(t);
+				}
+
+				std::lock_guard lock(m_mutex);
+				if (!root)
+					++m_absentRoot;
+				for (std::size_t i = 0; i < nodes.size(); ++i) {
+					if (nodes[i])
+						++m_found[i];
+				}
+				m_frames.push_back(std::move(f));
+				return m_frames.size() < m_maxFrames;
+			}
+
+			const std::string                           m_root;
+			const std::vector<std::string>              m_names;
+			const std::size_t                           m_maxFrames;
+			std::vector<std::size_t>                    m_found;  // guarded by m_mutex
+			const std::chrono::steady_clock::time_point m_start;
+			const int                                   m_startFrame;
+			int                                         m_lastFrame = -2;  // main thread only
+			std::atomic<bool>                           m_stopped{ false };
+			std::size_t                                 m_absentRoot = 0;  // guarded by m_mutex
+			mutable std::mutex                          m_mutex;
+			std::vector<TrackFrame>                     m_frames;
+		};
+
+		std::mutex               g_trackMutex;
+		std::shared_ptr<Tracker> g_tracker;
+
+		json TrackStart(const json& a_args)
+		{
+			if (!MainThread::ConfinedToMainThread())
+				throw ToolError(503, "nodes trackStart: needs devbench's own per-frame main-thread queue, which this runtime does not have (FO4VR 1.2.72 only)");
+			std::string error;
+			auto        names = NodeRecordingLogic::ParseNodeNames(a_args.value("names", json()), error);
+			if (!names) {
+				// The shared parser names Skyrim's argument; this one is 'names'.
+				if (const auto at = error.find("'nodes'"); at != std::string::npos)
+					error.replace(at, 7, "'names'");
+				throw ToolError(400, "nodes trackStart: " + error);
+			}
+			const auto maxFrames = a_args.value("maxFrames", static_cast<std::int64_t>(NodeRecordingLogic::kMaxFrames));
+			if (maxFrames < 1 || maxFrames > static_cast<std::int64_t>(NodeRecordingLogic::kMaxFrames))
+				throw ToolError(400, std::format("nodes trackStart: 'maxFrames' must be 1..{}", NodeRecordingLogic::kMaxFrames));
+			const std::string root = a_args.value("root", std::string("scene"));
+
+			// Resolve once now, so a bad root or a misspelt name is reported at start.
+			const json check = MainThread::RunAndWait([&]() -> json {
+				json  start;
+				auto* r = ResolveStart(json{ { "root", root } }, "scene", start);
+				auto  found = FindEach(r, *names);
+				json  nodes = json::array();
+				for (std::size_t i = 0; i < names->size(); ++i)
+					nodes.push_back(json{ { "name", (*names)[i] }, { "found", found[i] != nullptr } });
+				return json{ { "start", std::move(start) }, { "nodes", std::move(nodes) } };
+			});
+
+			std::lock_guard lock(g_trackMutex);
+			if (g_tracker)
+				throw ToolError(409, "nodes trackStart: a track is already running; trackStop it first");
+			g_tracker = std::make_shared<Tracker>(root, std::move(*names), static_cast<std::size_t>(maxFrames));
+			g_tracker->Begin();
+			json out = check;
+			out["maxFrames"] = maxFrames;
+			out["startFrame"] = g_tracker->StartFrame();
+			return out;
+		}
+
+		json TrackStatus()
+		{
+			std::lock_guard lock(g_trackMutex);
+			if (!g_tracker)
+				return json{ { "active", false } };
+			json out = g_tracker->Summary();
+			out["active"] = true;
+			out["root"] = g_tracker->Root();
+			return out;
+		}
+
+		/**
+		 * Stops the track and writes it as Skyrim's record nodes does (format
+		 * devbench-node-frames-1: a header line, then one line per frame) to
+		 * DataDir()/nodes/nodes_<epoch ms>.ndjson.
+		 */
+		json TrackStop()
+		{
+			std::shared_ptr<Tracker> tracker;
+			{
+				std::lock_guard lock(g_trackMutex);
+				tracker = std::move(g_tracker);
+			}
+			if (!tracker)
+				throw ToolError(409, "nodes trackStop: no track is running");
+			tracker->End();
+			json       summary = tracker->Summary();
+			const auto frames = tracker->TakeFrames();
+
+			const auto      dir = host::DataDir() / "nodes";
+			const auto      stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+			const auto      path = dir / std::format("nodes_{}.ndjson", stamp);
+			std::error_code ec;
+			std::filesystem::create_directories(dir, ec);
+			std::ofstream out(path, std::ios::binary | std::ios::trunc);
+			if (!out)
+				throw ToolError(500, std::format("nodes trackStop: cannot write {} ({} frames lost)", path.string(), frames.size()));
+			out << json{ { "format", "devbench-node-frames-1" }, { "root", tracker->Root() }, { "nodes", tracker->Names() },
+				{ "startFrame", tracker->StartFrame() },
+				{ "layout", "per node: [tx,ty,tz, r00,r01,r02,r10,r11,r12,r20,r21,r22, scale] world space, or null when the node was absent" } }
+					   .dump()
+			    << '\n';
+			for (const auto& f : frames) {
+				json nodes = json::array();
+				for (const auto& n : f.nodes)
+					nodes.push_back(n ? json(*n) : json(nullptr));
+				out << json{ { "frame", f.frame }, { "tMs", f.tMs }, { "nodes", std::move(nodes) } }.dump() << '\n';
+			}
+			out.flush();
+			if (!out)
+				throw ToolError(500, std::format("nodes trackStop: write failed: {}", path.string()));
+
+			summary["path"] = std::filesystem::absolute(path).generic_string();
+			// The same file as the `files` tool's root='data' sees it. Lexical: resolving it would
+			// follow MO2's virtual file system to the overwrite folder.
+			summary["dataPath"] = path.lexically_relative("Data").generic_string();
+			summary["root"] = tracker->Root();
+			return summary;
+		}
+
 		json NodesHandler(const json& a_args, const ToolContext&)
 		{
 			const std::string action = a_args.value("action", std::string("roots"));
+			if (action == "trackStart")
+				return TrackStart(a_args);
+			if (action == "trackStatus")
+				return TrackStatus();
+			if (action == "trackStop")
+				return TrackStop();
 			if (action != "roots" && action != "tree" && action != "find" && action != "get" && action != "geometry" && action != "set")
-				throw ToolError(400, std::format("nodes: unknown action '{}' (roots|tree|find|get|geometry|set)", action));
+				throw ToolError(400, std::format("nodes: unknown action '{}' (roots|tree|find|get|geometry|set|trackStart|trackStatus|trackStop)", action));
 			if (action == "set") {
 				if (!a_args.contains("hidden") || !a_args["hidden"].is_boolean())
 					throw ToolError(400, "nodes set: give 'hidden' (true hides the node, false shows it)");
@@ -725,16 +1006,27 @@ namespace dvb
 			"brief form after the write plus previous:{ hidden }. It writes the hidden bit only and "
 			"is not undone by devbench: set it back, or reload the 3D, to restore. A mod that drives "
 			"that node's visibility may overwrite it on its next update. "
+			"'trackStart' (names = 1..16 whole node names; root default 'scene'; maxFrames default and max "
+			"36000) samples each named node's world transform once per drawn frame on the main thread, "
+			"finding the root and the names again every frame, and answers whether each name is found "
+			"now; sampling stops by itself at maxFrames. 'trackStatus' → { active, frames, complete, "
+			"absentRootFrames, found:{ name: frames } }. 'trackStop' writes the frames as NDJSON "
+			"(format devbench-node-frames-1, Skyrim record nodes' format: a header, then { frame, tMs, "
+			"nodes:[[tx,ty,tz, 9 rotation entries row by row, scale] | null] } per frame, frame = the "
+			"engine frame counter) and answers the summary plus path and dataPath (for files root='data'). "
+			"One track at a time; FO4VR 1.2.72 only (503 elsewhere). "
 			"The framework's dump names work as root aliases: all_nodes→scene, skelly→player, "
 			"fp_skelly→firstPerson, pipboy→pipboyRootNIFOnlyNode.";
 		nodes.inputSchema = json{
 			{ "type", "object" },
 			{ "properties", json{
-								{ "action", json{ { "type", "string" }, { "enum", json::array({ "roots", "tree", "find", "get", "geometry", "set" }) }, { "description", "default 'roots'" } } },
+								{ "action", json{ { "type", "string" }, { "enum", json::array({ "roots", "tree", "find", "get", "geometry", "set", "trackStart", "trackStatus", "trackStop" }) }, { "description", "default 'roots'" } } },
 								{ "root", json{ { "type", "string" }, { "description", "named starting point (see action='roots'), case-insensitive" } } },
 								{ "address", json{ { "type", "string" }, { "description", "start at this node instead of a named root: an address expression as the `memory` tool takes it (e.g. a node address from an earlier result). Refused unless its RTTI says it is a NiAVObject." } } },
 								{ "name", json{ { "type", "string" }, { "description", "find/get/set: whole node name, case-insensitive" } } },
 								{ "hidden", json{ { "type", "boolean" }, { "description", "set: true hides the node (flags bit 0), false shows it" } } },
+								{ "names", json{ { "type", "array" }, { "items", json{ { "type", "string" } } }, { "description", "trackStart: 1..16 whole node names, case-insensitive, first match under root" } } },
+								{ "maxFrames", json{ { "type", "integer" }, { "description", "trackStart: stop sampling after this many frames, default and max 36000" } } },
 								{ "contains", json{ { "type", "string" }, { "description", "find: substring of the node name, case-insensitive" } } },
 								{ "maxDepth", json{ { "type", "integer" }, { "description", "tree: levels below the start to expand, default 6, max 64" } } },
 								{ "maxNodes", json{ { "type", "integer" }, { "description", "tree: nodes to emit, default 500, max 5000" } } },

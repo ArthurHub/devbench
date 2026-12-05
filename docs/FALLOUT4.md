@@ -355,6 +355,26 @@ the way the F4VR Common Framework's `setNodeVisibility` does. It answers the nod
 write plus `previous: { hidden }`, so a test can put it back. devbench never restores it on its
 own, and a mod that drives the same node's visibility can overwrite it on its next update.
 
+`trackStart` / `trackStatus` / `trackStop` record named nodes' world transforms once per drawn
+frame, so a mod's own per-frame data (FRIK's IK, a physics solver) can be compared with the
+engine's nodes frame by frame, which polling `get` cannot do:
+
+```powershell
+irm $n -Method Post -ContentType application/json -Body '{"action":"trackStart","names":["HMDNode","RArm_Hand"]}'
+# ... drive the game ...
+irm $n -Method Post -ContentType application/json -Body '{"action":"trackStop"}'
+```
+
+The sampler is a task that posts itself again on devbench's own main-thread queue, which
+drains once per drawn frame after `Main::Swap` (see "Main thread"); no extra hook. Each frame
+it finds the root and every name again, so a reloaded node reads as `null`, never through a
+stale pointer. Frames the game does not draw (most of a load) are not sampled, so they show as
+gaps in `frame`. `trackStop` writes Skyrim's `record nodes` format (`devbench-node-frames-1`
+NDJSON, a header then `{ frame, tMs, nodes }` per frame, `frame` being the engine counter) to
+`Data/F4SE/Plugins/devbench/nodes/`, and answers `dataPath` for `files root='data'`. Under MO2
+the file lands in the overwrite folder. It needs devbench's own queue, so it answers 503 on any
+runtime but FO4VR 1.2.72.
+
 Starting points are `scene` (the top of the graph the player is in), `player` (third-person
 3D), `firstPerson`, and on VR every `RE::VRPlayerNodes` slot (`hmdNode`, `primaryWandNode`,
 `pipboyRootNIFOnlyNode`, …), or any node `address`. The framework's dump names work as
@@ -868,6 +888,14 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
   `set` was run on FO4VR 1.2.72 (2026-12-05, QASmoke): hiding `PrimaryWandNode` set flags
   bit 0 (`0x…0e` → `0x…0f`), `get` read it back, and showing it cleared it again. That the
   node actually disappears from the headset view was not looked at.
+  `trackStart` / `trackStop` were run on FO4VR 1.2.72 (2026-12-05, QASmoke): 479 frames, one
+  per engine frame with no gap or repeat, at 90 fps; tracking six names from `scene` (about
+  4400 nodes walked per frame) left `measure` unchanged (90.0 fps, 11.11 ms mean, against
+  the same without). `maxFrames` stopped sampling by itself, a missing name stayed `null`
+  with a found count of 0. A track from `player` through a `coc QASmoke` reload kept running
+  and left a 47-frame (521 ms) gap in `frame` over the load, since the queue does not drain
+  on frames the game does not draw: a load shows as missing frame numbers, not `null`s. A
+  root that is gone for a while (`absentRootFrames`) was not produced.
 - **`menu` and the `ui`/`blocking` fields on `inspect` are LIVE-TESTED on Fallout 4 VR
   (2026-08-17).** Detection, `console.blocked`, `describe` and `accept` all confirmed in
   a running game, including the whole recovery: summon the missing-masters modal →
