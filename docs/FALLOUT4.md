@@ -938,7 +938,7 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
   - **Flat Fallout 4** registers `input` too; `capabilities` answers `available: false` and
     `status` `ready: false` (checked on 1.11.240, 2026-12-05). The actions answer
     503 (no OpenVR); not run.
-- **`record` / `replay` / `scenario` / `capture` / `game` / `papyrus`** are Skyrim-only
+- **`record` / `replay` / `scenario` / `capture` / `papyrus`** are Skyrim-only
   so far. They are mostly pure logic around a few engine calls (`Recording.cpp` is 1014
   lines with 11 game references), so porting them is bounded work, not a rewrite.
 - **`nodes` and the new `inspect` kinds are LIVE-TESTED on Fallout 4 VR (2026-09-28).**
