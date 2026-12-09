@@ -21,7 +21,9 @@ _PICTURE_NAME = 80
 class Result:
     """
     One test's result: the call's outcome, or "error" / "skipped" when its setup or teardown failed or skipped (phase
-    says which). area is the area its file belongs to, or the file name when Config.areas does not list it.
+    says which). area is the area its file belongs to, or the file name when Config.areas does not list it. message is
+    a failure's one line; details its traceback and the output pytest captured, for the report, as a run started with
+    --tb=no prints neither.
     """
 
     nodeid: str
@@ -32,6 +34,7 @@ class Result:
     phase: str
     duration: float
     message: str
+    details: str = ""
 
 
 @dataclass
@@ -192,10 +195,11 @@ class Record:
         if report.when != "call" and report.passed:
             return
         outcome = report.outcome if report.when == "call" else ("error" if report.failed else report.outcome)
-        message = ""
+        message = details = ""
         if report.failed:
             crash = getattr(report.longrepr, "reprcrash", None)
             message = crash.message if crash else str(report.longrepr)[-_FAILURE_TAIL:]
+            details = _details(report)
         elif report.skipped and isinstance(report.longrepr, tuple):
             message = report.longrepr[2]
         result = next((result for result in self.results if result.nodeid == report.nodeid), None)
@@ -203,6 +207,7 @@ class Record:
             if outcome != "passed":
                 result.outcome, result.phase = outcome, report.when
                 result.message = result.message or message
+                result.details = result.details or details
             return
         path, _, name = report.nodeid.partition("::")
         file = PurePosixPath(path).name
@@ -216,5 +221,17 @@ class Record:
                 report.when,
                 report.duration,
                 message,
+                details,
             )
         )
+
+
+def _details(report: pytest.TestReport) -> str:
+    """
+    A failed phase's traceback and the output pytest captured, as its terminal would print them: the plugin's full
+    traceback where the run's --tb gave less. The plugin's own "devbench" section is left out, as the report shows
+    the menus it has.
+    """
+    parts = [getattr(report, "devbench_traceback", None) or report.longreprtext]
+    parts += [f"----- {name} -----\n{text}" for name, text in report.sections if name != "devbench"]
+    return "\n\n".join(part.rstrip() for part in parts if part.strip())

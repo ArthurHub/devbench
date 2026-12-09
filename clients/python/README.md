@@ -364,10 +364,15 @@ under the first folder up from the `DEVBENCH` conftest that holds a `.git` (`rep
 result by area in `areas` order, the mod's sections, the game dialogs the run closed and a gallery of the mod's
 pictures. Nothing is written for `--collect-only`, `--e2e-restore` or a run without results.
 
+Each failure row has the failure's line and, collapsed, its full traceback with the output pytest captured. A run
+that names no `--tb` (on its command line, in `addopts` or in `PYTEST_ADDOPTS`) runs as `--tb=no`: the terminal lists
+only the failed tests with their reasons, and the report has the rest. `--tb=auto` prints the tracebacks again.
+
 When a test that uses `game` fails, the failure row gets:
 
 - the open menus and, with a message box up, its text (read first, before the box may close; a read that fails says
-  why in the row). They also print under the failure in the terminal, as a `devbench` section;
+  why in the row). With a `--tb` that prints the failure, they also print under it in the terminal, as a `devbench`
+  section;
 - the lines `log` gained since the test started (the last 100, collapsed);
 - a picture of render target `picture` (`rendertarget dump` at 2048, the game's copy deleted, saved beside the page as
   PNG; in VR only the left eye, 1024x1088 on FO4VR). The first picture that can't be taken (a 501 off the main thread,

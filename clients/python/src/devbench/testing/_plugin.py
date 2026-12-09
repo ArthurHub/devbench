@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import socket
 import time
 import types
@@ -147,9 +148,12 @@ class _Run:
         On the first failed phase of a test that uses the game fixture, while the game is up: take its open menus,
         failure picture and log tail, before its teardown changes what the game shows. The menus also go in a
         "devbench" section, which pytest prints under the failure. A setup failure with the crash of one already
-        captured (a failed session fixture, raised again for each test) takes nothing.
+        captured (a failed session fixture, raised again for each test) takes nothing. Any failed phase keeps its full
+        traceback for the report where the run's --tb prints less of it.
         """
         report = yield
+        if report.failed and call.excinfo is not None:
+            report.devbench_traceback = _full_traceback(item, call.excinfo)
         failures = self.record.failures
         if report.failed and self.game is not None and "game" in item.fixturenames and item.nodeid not in failures:
             if not self._repeated_setup_crash(report):
@@ -221,6 +225,23 @@ class _Run:
 
 
 _RUN = pytest.StashKey[_Run]()
+
+
+def _full_traceback(item: pytest.Item, excinfo: pytest.ExceptionInfo[BaseException]) -> str | None:
+    """
+    pytest's own long traceback of a failure, where the run's --tb is no or line and its report has only a line;
+    None where the report's text is already the traceback. pytest reads the style from the option, so it is set for
+    the call.
+    """
+    option = item.config.option
+    style = getattr(option, "tbstyle", "auto")
+    if style not in ("no", "line"):
+        return None
+    option.tbstyle = "auto"
+    try:
+        return str(item.repr_failure(excinfo))
+    finally:
+        option.tbstyle = style
 
 
 def _data_path(file: str) -> str:
@@ -370,6 +391,22 @@ def pytest_configure(config: pytest.Config) -> None:
     run = _Run(devbench, home, record)
     config.stash[_RUN] = run
     config.pluginmanager.register(run, "devbench-run")
+    if not _tb_given(config):
+        config.option.tbstyle = "no"
+
+
+def _tb_given(config: pytest.Config) -> bool:
+    """
+    Whether the run names a --tb, on its command line, in addopts or in PYTEST_ADDOPTS. One that names none prints
+    each failure as its one line, as the report has the traceback; pytest's own default is indistinguishable from an
+    explicit --tb=auto once parsed, so the arguments are read.
+    """
+    args = [
+        *config.invocation_params.args,
+        *config.getini("addopts"),
+        *shlex.split(os.environ.get("PYTEST_ADDOPTS", "")),
+    ]
+    return any(arg == "--tb" or arg.startswith("--tb=") for arg in args)
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:

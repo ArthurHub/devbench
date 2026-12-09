@@ -194,6 +194,49 @@ def test_a_failed_test_still_puts_the_backup_back(pytester, fake, game):
     assert "broke" in result.message
 
 
+FAILING_TEST = """
+def test_breaks(game):
+    print("printed before the failure")
+    assert 1 == 2, "broke"
+"""
+
+
+def test_a_failure_is_one_line_in_the_terminal_and_its_traceback_and_output_are_in_the_report(pytester, fake, game):
+    _conftest(pytester)
+    pytester.makepyfile(test_a=FAILING_TEST)
+
+    result = pytester.runpytest("--devbench-port", str(fake.port))
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["FAILED test_a.py::test_breaks - AssertionError: broke*"])
+    result.stdout.no_fnmatch_line("*printed before the failure*")
+    result.stdout.no_fnmatch_line("*- devbench -*")
+    _, text = _page(result)
+    failures = text[text.index("<h2>Failures") :]
+    assert "<summary>The traceback</summary>" in failures
+    assert "assert 1 == 2" in failures and "test_a.py:3: AssertionError" in failures
+    assert "----- Captured stdout call -----\nprinted before the failure" in failures
+    assert "Open menus: HUD" in failures and "----- devbench -----" not in failures
+
+
+@pytest.mark.parametrize("where", ["command line", "addopts", "PYTEST_ADDOPTS"])
+def test_a_tb_the_run_names_prints_the_traceback_in_the_terminal(pytester, fake, game, monkeypatch, where):
+    _conftest(pytester)
+    pytester.makepyfile(test_a=FAILING_TEST)
+    args = ["--devbench-port", str(fake.port)]
+    if where == "command line":
+        args.append("--tb=short")
+    elif where == "addopts":
+        pytester.makeini("[pytest]\naddopts = --tb short\n")
+    else:
+        monkeypatch.setenv("PYTEST_ADDOPTS", "--tb=auto")
+
+    result = pytester.runpytest(*args)
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*assert 1 == 2*", "*printed before the failure*"])
+
+
 def test_a_missing_action_exits_with_its_message(pytester, fake):
     FakeGame(fake, actions=["light"])
     _conftest(pytester)
@@ -660,7 +703,8 @@ def test_a_failure_records_the_open_menus_and_the_message_box(pytester, fake, ga
         """
     )
 
-    result = pytester.runpytest("--devbench-port", str(fake.port))
+    # a --tb that prints the failure prints the menus under it
+    result = pytester.runpytest("--devbench-port", str(fake.port), "--tb=short")
 
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(

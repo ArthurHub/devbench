@@ -53,6 +53,19 @@ def test_failures_come_first_with_their_log_and_why_no_picture():
     assert "No picture: rendertarget: 501" in failures
     assert "(2 lines)</summary><pre>line 1\n&lt;line 2&gt;</pre>" in failures
     assert "test_two" in failures and "<th>Picture</th>" not in failures
+    assert "The traceback" not in failures, "a failure with no details has no traceback to fold"
+
+
+def test_a_failures_details_are_folded_under_its_message_escaped():
+    record = _record()
+    failed = _result("test_a.py::test_one", "failed", "broke")
+    failed.details = "def test_one():\n>   assert a < b\nE   broke"
+    record.results.append(failed)
+
+    failures = render(record)
+
+    assert "<pre>broke</pre><details><summary>The traceback</summary>" in failures
+    assert "<pre>def test_one():\n&gt;   assert a &lt; b\nE   broke</pre></details>" in failures
 
 
 def test_a_picture_column_shows_only_where_a_picture_was_written(tmp_path):

@@ -73,8 +73,8 @@ def _by_area(record: Record) -> list[tuple[str, list[Result]]]:
 def _failures(record: Record) -> list[str]:
     """
     The failures section: each failed or errored test's message, its open menus and message box (or why they were
-    not read), why it has no picture, its log tail (collapsed),
-    and a picture column when any failure has a picture.
+    not read), why it has no picture, its traceback with what pytest captured and its log tail (both collapsed), and a
+    picture column when any failure has a picture.
     """
     failed = [result for result in record.results if result.outcome in ("failed", "error")]
     if not failed:
@@ -90,6 +90,8 @@ def _failures(record: Record) -> list[str]:
             what += f"<div class='meta'>{_e(line)}</div>"
         if failure and failure.picture_error:
             what += f"<div class='meta'>No picture: {_e(failure.picture_error)}</div>"
+        if result.details:
+            what += f"<details><summary>The traceback</summary><pre>{_e(result.details)}</pre></details>"
         if failure and failure.log is not None:
             lines = len(failure.log)
             what += (
