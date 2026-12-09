@@ -47,7 +47,8 @@ sticks, one-shot moves and text); their shape is decided when they are built, in
 
 Fallout 4 has a `BSInputEventQueue` too, now in CommonLibF4VR (`RE/Bethesda/BSInputEventQueue.h`, commit `505e842`):
 `GetSingleton`, `AddButtonEvent`, `AddCharEvent`, `AddMouseMoveEvent`, `AddCursorMoveEvent`, `AddThumbstickEvent`,
-with IDs for 1.10.163, 1.10.984 and 1.11.x and checked VR offsets. Found in the binaries, not yet run in game:
+with IDs for 1.10.163, 1.10.984 and 1.11.x and checked VR offsets. Found in the binaries, then run in game on
+flat 1.11.240:
 
 - The queue is not reset per frame as Skyrim's is. Each `BSInputEventReceiver` (`MenuControls`, `PlayerControls`,
   `PlayerCamera`, `MenuCursor`) keeps the time code of the last event it handled (`currInputTimeCount`) and is given
@@ -59,22 +60,42 @@ with IDs for 1.10.163, 1.10.984 and 1.11.x and checked VR offsets. Found in the 
 - The layout differs between 1.10.x, 1.11.x and VR: use the functions, never the fields.
 - `MenuCursor` is a receiver itself, so queued mouse moves should move the cursor as real ones do;
   `MenuCursor::SetCursorPos` places it absolutely.
+- Fallout's keyboard device reports Windows virtual keys, not DirectInput scan codes, and the control map is keyed by
+  them: a scan code reaches the receivers as `Unmapped`. The catalog stays in scan codes; Fallout queues each key's
+  US-layout virtual key (`VirtualKeyOf`). Mouse buttons are 0, 1, 2, the wheel `0x800` / `0x900`.
 
 ## Open questions (answer in game)
 
-1. **Menus**: Scaleform menus take input through `MenuControls`, a receiver of the same queue, so a queued key
-   should reach the Pip-Boy as it reaches the world. Check both.
+1. **Menus** (answered 2026-12-09): a queued Tab closed the Pip-Boy from inside it, and keys and clicks drove Mods
+   Config's flat menu.
 2. **Gamepad with none connected**: whether the game takes queued gamepad events (and switches its UI to gamepad)
-   when no real gamepad is connected or `bGamepadEnable` is off.
-3. **VR**: the desktop keyboard works in FO4VR and `AddButtonEvent` is the same there. Decide whether the keyboard
-   device answers on VR too (likely yes) or 501s.
+   when no real gamepad is connected or `bGamepadEnable` is off. Open; see "Gamepad (later)".
+3. **VR** (decided 2026-12-09): the keyboard and mouse buttons answer on VR too (`AddButtonEvent` is the same there);
+   not run on VR yet.
 
 ## Done when
 
-- `tap Tab` opens the Pip-Boy on flat AE; `down W` for 1 s walks forward and releases; `mouseLeft` fires a drawn
-  weapon; a hotkey of an installed mod triggers.
-- The cursor moves to a given position, in a menu and over Mods Config's window, and a drag moves that window.
-- A gamepad button press and a stick deflection navigate a menu; Mods Config's `sOpenMenuPad` opens it.
+- Done 2026-12-09 (devbench `4a026dc`): `tap Tab` opens the Pip-Boy on flat AE; `down W` for 1 s walks forward and
+  releases; `mouseLeft` fires a drawn weapon; a hotkey of an installed mod triggers (Mods Config's Insert).
+- Done 2026-12-09 (devbench, "place and read the menu cursor on flat"): the cursor moves to a given position over Mods Config's window, and clicks
+  there press its buttons, rows and switches. A drag that moves the window is not tried yet.
+- Later: a gamepad button press and a stick deflection navigate a menu; Mods Config's `sOpenMenuPad` opens it.
 - Typed text reaches a focused Mods Config text field, and the console's.
 - Owner leases, expiry and load-time release work; the pure part is unit-tested in core.
 - `capabilities` reports each device on flat; schema, bridge fallback, Python client helpers, FALLOUT4.md updated.
+
+## Gamepad (later)
+
+Deferred on 2026-12-09, after keyboard, mouse buttons and the cursor. What the binaries show (1.10.163), for when it
+is built:
+
+- The real gamepad device sends a button event every frame while a button is held, for its 14 XInput button masks
+  (`0x1` D-pad up ... `0x8000` Y), and the triggers as analog button events with idCode 9 (LT) and 10 (RT). The
+  MainGameplay map keys them by those codes (A `0x1000` Activate, B `0x2000` Pipboy, LT 9 SecondaryAttack).
+- A stick sends a `ThumbstickEvent` (idCode 11 left, 12 right) every frame while it or its last value is off center,
+  so a hold is queued again each frame and ends with one event at zero.
+- Its direction (`0x1B2E020`): an axis under 0.5 counts as 0; both 0 is none; else normalized, |x| < 0.7071 is up or
+  down by y's sign, otherwise right or left by x's. prevDir is the last frame's direction, and a held direction fires
+  again on a repeat timer (menu auto-repeat).
+- The plan was pad buttons as catalog codes `0x200`-`0x20F` (`padA`, `padLT`, ...) sharing the keyboard device's
+  leases, a `kbhost` flag for games that take them (Skyrim not yet), and a Fallout `device='gamepad' action='stick'`.

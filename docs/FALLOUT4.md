@@ -755,7 +755,12 @@ Checked live on FO4VR 1.2.72 (2026-11-15, QASmoke, FRIK, F4VR Common Framework):
 `device='keyboard'` is Skyrim's keyboard contract (core/KeyboardInput.cpp, shared): owned,
 bounded holds, `tap`, balanced `sequence`, `releaseAll`, held keys released on load and new
 game. `device='mouse'` takes `down` / `up` / `tap` / `click` of the left, right and middle
-buttons through the same path; moving the cursor is not implemented yet (400).
+buttons through the same path. `move` (x, y) places the game's menu cursor with
+`MenuCursor::SetCursorPos`, in its own pixels (the screen's, from the top left, clamped to
+its constraints), which also tells the menus showing it; `status` reads it back with its
+constraints and `registeredCursors` (the menus showing it). A real mouse sends relative moves,
+so it moves the cursor on from wherever `move` left it, and the next `move` puts it back:
+the two only fight while both move at once, focused or not.
 
 The keys go into the game's `BSInputEventQueue` (CommonLibF4VR) from devbench's main-thread
 drain, not through Windows, so window focus does not matter. The queue is not reset per
@@ -781,6 +786,13 @@ closed it from inside the menu; `mouse click` fired a drawn 10mm (one round spen
 insert` opened and closed Mods Config's menu (its `sOpenMenuKey`). A key with no binding in
 the active context reaches the receivers as `Unmapped`: that was every key before the
 virtual-key translation.
+
+The mouse drove Mods Config's flat menu the same day, the window in the background and again
+in front with the physical mouse still: `move` onto its widgets (from its `targets`, panel
+pixels mapped to the screen by its window place and scale) and `click` pressed the Help title
+button, a breadcrumb, a category, a mod and its page, flipped a switch and pressed Revert and
+Close. Hovering showed a row's help. The cursor stayed where `move` put it until the physical
+mouse moved.
 
 ## `player`, the short version
 

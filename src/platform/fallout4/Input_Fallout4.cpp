@@ -1,6 +1,7 @@
 #include "Tools_Fallout4.h"
 
 #include "core/KeyboardInput.h"
+#include "core/MainThread.h"
 #include "core/ToolRegistry.h"
 #include "core/VRInput.h"
 #include "core/VRInputState.h"
@@ -16,6 +17,43 @@ namespace dvb
 {
 	namespace
 	{
+		/**
+		 * The game's menu cursor, in its own pixels (the screen's, from the top left, within the cursor's constraints),
+		 * and how many menus show it.
+		 */
+		json CursorJson(const RE::MenuCursor& a_cursor)
+		{
+			return json{ { "x", a_cursor.cursorPosX }, { "y", a_cursor.cursorPosY },
+				{ "min", json::array({ a_cursor.minCursorX, a_cursor.minCursorY }) },
+				{ "max", json::array({ a_cursor.maxCursorX, a_cursor.maxCursorY }) },
+				{ "registeredCursors", a_cursor.registeredCursors } };
+		}
+
+		/**
+		 * device='mouse' move and status: places the game's menu cursor with MenuCursor::SetCursorPos, which also
+		 * tells the menus that show it, and reads it back.
+		 */
+		json HandleMousePointer(const std::string& a_action, const json& a_args)
+		{
+			const bool move = a_action == "move";
+			int        x = 0;
+			int        y = 0;
+			if (move) {
+				if (!a_args.contains("x") || !a_args["x"].is_number() || !a_args.contains("y") || !a_args["y"].is_number())
+					throw ToolError(400, "mouse move needs numeric x and y, in the menu cursor's pixels");
+				x = static_cast<int>(a_args["x"].get<double>());
+				y = static_cast<int>(a_args["y"].get<double>());
+			}
+			return MainThread::RunAndWait([=]() -> json {
+				auto* cursor = RE::MenuCursor::GetSingleton();
+				if (!cursor)
+					throw ToolError(503, "the game's menu cursor is not created yet");
+				if (move)
+					cursor->SetCursorPos(x, y);
+				return json{ { "device", "mouse" }, { "action", move ? "move" : "status" }, { "cursor", CursorJson(*cursor) } };
+			});
+		}
+
 		json HandleInputImpl(const json& a_args, const ToolContext& a_ctx)
 		{
 			if (!a_args.is_object())
@@ -39,7 +77,7 @@ namespace dvb
 				return keyboard::Handle(a_args, a_ctx);
 			if (device == "mouse") {
 				if (action == "move" || action == "status")
-					throw ToolError(400, "device='mouse' takes down / up / tap / click on Fallout 4; moving the cursor is not implemented yet");
+					return HandleMousePointer(action, a_args);
 				// Buttons are the keyboard device's mouse keys; 'click' is a tap.
 				static const std::map<std::string, std::string, std::less<>> kButtons{ { "left", "mouseLeft" }, { "right", "mouseRight" }, { "middle", "mouseMiddle" } };
 				const auto                                                   button = kButtons.find(a_args.value("button", std::string("left")));
@@ -87,8 +125,10 @@ namespace dvb
 			"(default 50); 'sequence' runs a prevalidated balanced list of tap / down / up / wait events (afterMs "
 			"optional) and injects nothing if it does not balance; 'releaseAll' releases this owner's keys. Held keys are "
 			"released on load and new game; input.keyboard events report accepted downs and ups. device='mouse' takes "
-			"'down' / 'up' / 'tap' / 'click' (button left | right | middle, default left) through the same queue; moving "
-			"the cursor is not implemented yet. device='vrTrackedSet' (the default) replaces the HMD and both controllers "
+			"'down' / 'up' / 'tap' / 'click' (button left | right | middle, default left) through the same queue, 'move' "
+			"(x, y) places the game's menu cursor in its own pixels (the screen's, from the top left, within its constraints) "
+			"and tells the menus that show it, and 'status' reads it back { x, y, min, max, registeredCursors }; a real mouse "
+			"moves the cursor on from there. device='vrTrackedSet' (the default) replaces the HMD and both controllers "
 			"at the OpenVR boundary. 'status' "
 			"reports readiness, the active sequence and, per hooked OpenVR call, whether devbench sits closest to the "
 			"runtime (when false, another mod hooked that call first and injected input bypasses it). 'observe' returns "
@@ -140,9 +180,11 @@ namespace dvb
 		input.inputSchema = json{
 			{ "type", "object" },
 			{ "properties", json{
-								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "observe", "sequence", "stop", "releaseAll", "press", "pose", "handedness", "down", "up", "tap", "click" }) } } },
+								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "observe", "sequence", "stop", "releaseAll", "press", "pose", "handedness", "down", "up", "tap", "click", "move" }) } } },
 								{ "device", json{ { "type", "string" }, { "enum", json::array({ "keyboard", "mouse", "vrTrackedSet" }) }, { "description", "the device acted on (default vrTrackedSet)" } } },
 								{ "key", json{ { "oneOf", json::array({ json{ { "type", "string" } }, json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 258 } } }) }, { "description", "keyboard down/up/tap: documented key name, raw DirectInput scancode (1-255), or mouse button code (256-258 = mouseLeft / mouseRight / mouseMiddle)" } } },
+								{ "x", json{ { "type", "number" }, { "description", "mouse move: the menu cursor's x, in its pixels from the screen's left" } } },
+								{ "y", json{ { "type", "number" }, { "description", "mouse move: the menu cursor's y, in its pixels from the screen's top" } } },
 								{ "button", json{ { "type", "string" }, { "enum", json::array({ "left", "right", "middle" }) }, { "description", "mouse down/up/tap/click: button (default left)" } } },
 								{ "maxHoldMs", json{ { "type", "integer" }, { "minimum", 100 }, { "maximum", keyboard::kMaximumMaxHoldMs }, { "description", "keyboard down: safety lease (default 5000); automatic up at expiry" } } },
 								{ "events", json{ { "type", "array" }, { "minItems", 1 }, { "maxItems", keyboard::kMaximumSequenceEvents }, { "description", "keyboard sequence: balanced [{action:tap|down|up|wait,key?,durationMs?,afterMs?}]" }, { "items", json{ { "type", "object" } } } } },
