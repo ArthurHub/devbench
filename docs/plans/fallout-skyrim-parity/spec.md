@@ -24,7 +24,7 @@ In order of value per effort:
 | [10](issues/10-python-saves.md)        | Python client: save, load and lifecycle helpers            | small  | `ready-for-agent` |
 | [11](issues/11-gfx.md)                 | `gfx`: read, set and call inside Scaleform menus           | medium | `needs-info`      |
 | [12](issues/12-capture.md)             | `capture`: a screenshot of the frame the player sees       | medium | `needs-info`      |
-| [13](issues/13-flat-keyboard-mouse.md) | `input device='keyboard'` (and mouse) on flat              | medium | `needs-info`      |
+| [13](issues/13-flat-keyboard-mouse.md) | `input` on flat: keyboard, mouse, cursor, gamepad, text    | large  | `ready-for-agent` |
 
 ### Overlap with the new cheats and tools mod
 
