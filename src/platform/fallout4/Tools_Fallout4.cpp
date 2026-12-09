@@ -856,10 +856,10 @@ namespace dvb
 		}
 	}
 
-	void RegisterGameTools(ToolRegistry& a_registry, EventBus&)
+	void RegisterGameTools(ToolRegistry& a_registry, EventBus& a_events)
 	{
 		a_registry.Register(BuildInspectDescriptor(), &InspectHandler);
-		RegisterInputTool(a_registry);
+		RegisterInputTool(a_registry, a_events);
 		RegisterPlayerTool(a_registry);
 		RegisterGameSaveTool(a_registry);
 

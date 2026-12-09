@@ -328,6 +328,8 @@ namespace dvb
 
 		const char* Injection() { return "Skyrim.BSInputEventQueue"; }
 
+		std::int32_t EngineId(std::uint16_t a_code) { return EngineButtonOf(a_code).id; }
+
 		/**
 		 * Runs at the start of the next input poll, so the press or release is in the queue before Skyrim maps and
 		 * dispatches it, and adds a press to the keys PollKeyboard repeats.

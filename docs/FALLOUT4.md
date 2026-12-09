@@ -165,7 +165,7 @@ Reachable over both MCP (`tools/call` on `/mcp`) and REST (`POST /api/tool/<name
 | `measure`      | Frame-time percentiles over a window: `{ fps, meanMs, minMs, p50Ms, p95Ms, p99Ms, maxMs, frames, missedTransitions }`. No engine hook.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `files`        | `list` / `read` / `write` / `delete` files under `Data/` as the game sees it (a mod manager's virtual files included) or `Documents/My Games/Fallout4[VR]/`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `quit`         | Quit to the desktop through the engine's own shutdown, answering `{ pid, quitting, killAfterMs }` first. `killAfterMs` arms a watchdog for a shutdown that hangs. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `input`        | VR only. Synthetic HMD and controllers at the OpenVR boundary, the same `vrTrackedSet` contract as Skyrim's `input` tool. `sequence` plays timestamped frames of the whole tracked set, `press` holds named buttons over it, `pose` places and holds the head and hands at nodes or world points without calibrating. Skyrim's `reach` is not here. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `input`        | `device='keyboard'` and the mouse's buttons, flat and VR: keys queued into the game's own input queue, Skyrim's keyboard contract. `device='vrTrackedSet'`, VR only: synthetic HMD and controllers at the OpenVR boundary, the same contract as Skyrim's `input` tool. `sequence` plays timestamped frames of the whole tracked set, `press` holds named buttons over it, `pose` places and holds the head and hands at nodes or world points without calibrating. Skyrim's `reach` is not here. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `game`         | List, load and save games: `list` (the saves the game sees, newest first), `load` (`name`, 404 when the game has no such save), `loadLast`, `save` (`name`). Load and save are queued and finish on a later frame, announced by the `lifecycle` events `postLoadGame` / `saveGame`. The console's `load` and `save` come here. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `player`       | Power armor: `status` (`inPowerArmor`, the engine's own answer), `findPowerArmor` (frames in the player's cell, nearest first), `enterPowerArmor` / `exitPowerArmor` (instant setup through the console), `stepIn` / `stepOut` (VR: the transition a player makes, through the controllers). Weapon: `weapon` (`drawn`, `weaponState`, `equipped`), `drawWeapon` / `sheatheWeapon` (the engine's own call). Each switch waits for the engine state. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
@@ -750,6 +750,38 @@ Checked live on FO4VR 1.2.72 (2026-11-15, QASmoke, FRIK, F4VR Common Framework):
   placed the left wand 0.01 units off, and `left` + `primary` answered 400; right-handed
   again, `offhand` pressed the left controller.
 
+### Keyboard and mouse buttons
+
+`device='keyboard'` is Skyrim's keyboard contract (core/KeyboardInput.cpp, shared): owned,
+bounded holds, `tap`, balanced `sequence`, `releaseAll`, held keys released on load and new
+game. `device='mouse'` takes `down` / `up` / `tap` / `click` of the left, right and middle
+buttons through the same path; moving the cursor is not implemented yet (400).
+
+The keys go into the game's `BSInputEventQueue` (CommonLibF4VR) from devbench's main-thread
+drain, not through Windows, so window focus does not matter. The queue is not reset per
+frame as Skyrim's is: each input receiver (`MenuControls`, `PlayerControls`, `PlayerCamera`,
+`MenuCursor`) is handed the events newer than the last one it handled, so an event queued
+after OnIdle reaches them all on their next pass. A held key is queued again every frame
+with its time held, as the real keyboard device does.
+
+Fallout's keyboard device reports **Windows virtual keys**, not DirectInput scan codes, and
+its control map is keyed by them (read off 1.11.240's MainGameplay table: Tab `0x09` →
+Pipboy, W `0x57` → Forward, leftShift `0xA0` → Sprint, `` ` `` `0xC0` → Console). The key
+catalog stays in scan codes, as on Skyrim; Fallout queues each key's US-layout virtual key
+(`VirtualKeyOf`), and a result's `engineId` is that code. Mouse buttons are 0, 1 and 2, the
+wheel `0x800` / `0x900`; gamepad buttons are XInput masks. Mods that read the queue read the
+same codes: Mods Config's `sOpenMenuKey = "45"` is Insert.
+
+A hold's `heldDownSecs` is measured on the wall clock: Fallout has no game clock of
+devbench's yet, so a changed time scale does not stretch a hold as it does on Skyrim.
+
+Live on flat 1.11.240 (2026-12-09), the game window in the background: `down w` for 1 s
+walked the player about 100 units; `tap tab` opened the Pip-Boy and a second `tap tab`
+closed it from inside the menu; `mouse click` fired a drawn 10mm (one round spent); `tap
+insert` opened and closed Mods Config's menu (its `sOpenMenuKey`). A key with no binding in
+the active context reaches the receivers as `Unmapped`: that was every key before the
+virtual-key translation.
+
 ## `player`, the short version
 
 Puts the player in and out of a power armor frame so a test can set up power armor without
@@ -943,9 +975,12 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
     QASmoke answered after more than 30 s (it took effect and handed its hold back); every
     later one, also right after a `coc` reload, took about 0.2 s. Not reproduced or
     explained.
-  - **Flat Fallout 4** registers `input` too; `capabilities` answers `available: false` and
+  - **Flat Fallout 4**: `vrTrackedSet`'s `capabilities` answers `available: false` and
     `status` `ready: false` (checked on 1.11.240, 2026-12-05). The actions answer
     503 (no OpenVR); not run.
+  - **Keyboard and mouse buttons** were run on flat 1.11.240 only (see "Keyboard and mouse
+    buttons"). Not run on 1.10.163, 1.10.984 or VR (the addresses are checked off each
+    binary); the release of held keys on load and new game was not run live (unit-tested).
 - **`record` / `replay` / `scenario` / `capture` / `papyrus`** are Skyrim-only
   so far. They are mostly pure logic around a few engine calls (`Recording.cpp` is 1014
   lines with 11 game references), so porting them is bounded work, not a rewrite.

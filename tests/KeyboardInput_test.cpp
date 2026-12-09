@@ -88,6 +88,8 @@ namespace dvb::kbhost
 	const char* NotReadyReason() { return "test: not ready"; }
 	const char* Injection() { return "Test.Queue"; }
 
+	std::int32_t EngineId(std::uint16_t a_code) { return EngineButtonOf(a_code).id; }
+
 	std::future<json> QueueButton(const KeyboardLease& a_lease, bool a_down, float a_heldSecs)
 	{
 		{

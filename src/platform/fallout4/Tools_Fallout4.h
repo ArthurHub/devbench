@@ -27,7 +27,7 @@ namespace dvb
 	void RegisterNodeTools(ToolRegistry& a_registry);
 
 	/// Register `input` (VR tracked-set injection). Called by RegisterGameTools.
-	void RegisterInputTool(ToolRegistry& a_registry);
+	void RegisterInputTool(ToolRegistry& a_registry, EventBus& a_events);
 
 	/// Register `player` (power armor). Called by RegisterGameTools.
 	void RegisterPlayerTool(ToolRegistry& a_registry);

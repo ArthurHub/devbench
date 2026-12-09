@@ -24,6 +24,10 @@ namespace dvb::kbhost
 	/// The injection path capabilities name, such as "Skyrim.BSInputEventQueue".
 	const char* Injection();
 
+	/// The id the game's own device reports for a key code (a scan code on Skyrim, a virtual key on Fallout 4; a
+	/// mouse button's index on both), as results show it.
+	std::int32_t EngineId(std::uint16_t a_code);
+
 	/// Queues a press (a_down) or the release of a_lease's key into the game's input on the game's thread. A press
 	/// keeps the key repeating every frame, with a growing heldDownSecs, until its release; a release carries
 	/// a_heldSecs. The future yields { "frame": n } once the game took it and may still be pending on return.

@@ -1,19 +1,22 @@
 #include "Tools_Fallout4.h"
 
+#include "core/KeyboardInput.h"
 #include "core/ToolRegistry.h"
 #include "core/VRInput.h"
 #include "core/VRInputState.h"
 
 #include <format>
+#include <map>
 
-// The `input` tool on Fallout 4: only device='vrTrackedSet', with the same sequence and press
-// contract as Skyrim's input tool (core/VRInput.cpp handles both). Fallout places the hands
-// with pose; Skyrim keeps its calibrated reach.
+// The `input` tool on Fallout 4: device='keyboard' and the mouse's buttons (core/KeyboardInput.cpp, through the
+// game's BSInputEventQueue, flat and VR) and device='vrTrackedSet', with the same sequence and press contract as
+// Skyrim's input tool (core/VRInput.cpp handles both). Fallout places the hands with pose; Skyrim keeps its
+// calibrated reach.
 namespace dvb
 {
 	namespace
 	{
-		json HandleInput(const json& a_args, const ToolContext& a_ctx)
+		json HandleInputImpl(const json& a_args, const ToolContext& a_ctx)
 		{
 			if (!a_args.is_object())
 				throw ToolError(400, "input arguments must be an object");
@@ -21,26 +24,72 @@ namespace dvb
 				throw ToolError(400, "'action' must be a string");
 			const std::string action = a_args.value("action", std::string("capabilities"));
 			if (action == "capabilities")
-				return json{ { "capabilities", json{ { "vrTrackedSet", VRInputCapabilities() } } } };
+				return json{
+					{ "contract", keyboard::Contract() },
+					{ "capabilities", json{
+										  { "keyboard", keyboard::Capabilities() },
+										  { "mouse", json{ { "actions", json::array({ "down", "up", "tap", "click" }) }, { "buttons", json::array({ "left", "right", "middle" }) } } },
+										  { "vrTrackedSet", VRInputCapabilities() },
+									  } },
+				};
 			if (a_args.contains("device") && !a_args["device"].is_string())
 				throw ToolError(400, "'device' must be a string");
 			const std::string device = a_args.value("device", std::string("vrTrackedSet"));
+			if (device == "keyboard")
+				return keyboard::Handle(a_args, a_ctx);
+			if (device == "mouse") {
+				if (action == "move" || action == "status")
+					throw ToolError(400, "device='mouse' takes down / up / tap / click on Fallout 4; moving the cursor is not implemented yet");
+				// Buttons are the keyboard device's mouse keys; 'click' is a tap.
+				static const std::map<std::string, std::string, std::less<>> kButtons{ { "left", "mouseLeft" }, { "right", "mouseRight" }, { "middle", "mouseMiddle" } };
+				const auto                                                   button = kButtons.find(a_args.value("button", std::string("left")));
+				if (button == kButtons.end())
+					throw ToolError(400, "mouse 'button' must be left, right or middle");
+				json keyed = a_args;
+				keyed["device"] = "keyboard";
+				keyed["key"] = button->second;
+				keyed["action"] = action == "click" ? std::string("tap") : action;
+				json result = keyboard::Handle(keyed, a_ctx);
+				result["device"] = "mouse";
+				return result;
+			}
 			if (!IsVRInputDevice(device))
-				throw ToolError(400, std::format("device '{}' is not supported here; Fallout 4 supports device='vrTrackedSet'", device));
+				throw ToolError(400, std::format("device '{}' is not supported here; Fallout 4 supports device='keyboard', 'mouse' or 'vrTrackedSet'", device));
 			if (action == "reach" || action == "reachStatus" || action == "reachStop")
 				throw ToolError(400, "reach is Skyrim-only on devbench; use pose");
 			return HandleVRInput(a_args, a_ctx);
 		}
+
+		json HandleInput(const json& a_args, const ToolContext& a_ctx)
+		{
+			try {
+				keyboard::RejectExternalCleanup(a_args, a_ctx);
+				return HandleInputImpl(a_args, a_ctx);
+			} catch (const json::exception& e) {
+				throw ToolError(400, std::format("invalid input JSON: {}", e.what()));
+			}
+		}
 	}
 
-	void RegisterInputTool(ToolRegistry& a_registry)
+	void RegisterInputTool(ToolRegistry& a_registry, EventBus& a_events)
 	{
+		keyboard::SetEvents(a_events);
 		ToolDescriptor input;
 		input.name = "input";
 		input.description =
-			"Synthetic VR input. action='capabilities' (default) returns the contract version, readiness, limits and "
-			"supported actions; clients should check it rather than assume this tool exists. device='vrTrackedSet' "
-			"(the only device on Fallout 4) replaces the HMD and both controllers at the OpenVR boundary. 'status' "
+			"Synthetic input. action='capabilities' (default) returns the contract version, readiness, limits and "
+			"supported actions per device, and the keyboard's key catalog (name -> DirectInput scan code, plus "
+			"mouseLeft / mouseRight / mouseMiddle as codes 256-258); clients should check it rather than assume this tool "
+			"exists. device='keyboard' (flat and VR) queues keys into the game's own BSInputEventQueue, not Windows "
+			"SendInput, so window focus does not matter: 'status' lists held keys with owner and lease; 'down' starts an "
+			"owned hold bounded by maxHoldMs (default 5000, released on expiry; the same owner again is idempotent, another "
+			"owner 409), repeated every frame like a real held key; 'up' releases it; 'tap' presses for durationMs "
+			"(default 50); 'sequence' runs a prevalidated balanced list of tap / down / up / wait events (afterMs "
+			"optional) and injects nothing if it does not balance; 'releaseAll' releases this owner's keys. Held keys are "
+			"released on load and new game; input.keyboard events report accepted downs and ups. device='mouse' takes "
+			"'down' / 'up' / 'tap' / 'click' (button left | right | middle, default left) through the same queue; moving "
+			"the cursor is not implemented yet. device='vrTrackedSet' (the default) replaces the HMD and both controllers "
+			"at the OpenVR boundary. 'status' "
 			"reports readiness, the active sequence and, per hooked OpenVR call, whether devbench sits closest to the "
 			"runtime (when false, another mod hooked that call first and injected input bypasses it). 'observe' returns "
 			"the current physical HMD and controllers as one frame. 'sequence' plays a prevalidated timestamped list of "
@@ -91,8 +140,14 @@ namespace dvb
 		input.inputSchema = json{
 			{ "type", "object" },
 			{ "properties", json{
-								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "observe", "sequence", "stop", "releaseAll", "press", "pose", "handedness" }) } } },
-								{ "device", json{ { "type", "string" }, { "enum", json::array({ "vrTrackedSet" }) }, { "description", "the only device on Fallout 4 (default)" } } },
+								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "observe", "sequence", "stop", "releaseAll", "press", "pose", "handedness", "down", "up", "tap", "click" }) } } },
+								{ "device", json{ { "type", "string" }, { "enum", json::array({ "keyboard", "mouse", "vrTrackedSet" }) }, { "description", "the device acted on (default vrTrackedSet)" } } },
+								{ "key", json{ { "oneOf", json::array({ json{ { "type", "string" } }, json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 258 } } }) }, { "description", "keyboard down/up/tap: documented key name, raw DirectInput scancode (1-255), or mouse button code (256-258 = mouseLeft / mouseRight / mouseMiddle)" } } },
+								{ "button", json{ { "type", "string" }, { "enum", json::array({ "left", "right", "middle" }) }, { "description", "mouse down/up/tap/click: button (default left)" } } },
+								{ "maxHoldMs", json{ { "type", "integer" }, { "minimum", 100 }, { "maximum", keyboard::kMaximumMaxHoldMs }, { "description", "keyboard down: safety lease (default 5000); automatic up at expiry" } } },
+								{ "events", json{ { "type", "array" }, { "minItems", 1 }, { "maxItems", keyboard::kMaximumSequenceEvents }, { "description", "keyboard sequence: balanced [{action:tap|down|up|wait,key?,durationMs?,afterMs?}]" }, { "items", json{ { "type", "object" } } } } },
+								{ "force", json{ { "type", "boolean" }, { "description", "internal cleanup only; external true is rejected" } } },
+								{ "all", json{ { "type", "boolean" }, { "description", "internal cleanup only; external true is rejected" } } },
 								{ "owner", json{ { "type", "string" }, { "minLength", 1 }, { "maxLength", 128 }, { "description", "stable task/session owner; defaults to MCP session id or rest:anonymous" } } },
 								{ "frames", json{ { "type", "array" }, { "minItems", 1 }, { "maxItems", kMaximumVRTrackedFrames }, { "description", "sequence: monotonic atomic frames; each requires tMs, originCode, hmd, left, right; controller objects carry packetNumber/pressed/touched/five axes" }, { "items", json{ { "type", "object" } } } } },
 								{ "tailMs", json{ { "type", "integer" }, { "minimum", 10 }, { "maximum", 1000 }, { "description", "sequence: final-state visibility before automatic release (default 50ms)" } } },
@@ -102,7 +157,7 @@ namespace dvb
 								{ "buttons", json{ { "type", "array" }, { "minItems", 1 }, { "items", json{ { "type", "string" }, { "enum", json::array({ "trigger", "grip", "a", "b", "thumbstick" }) } } }, { "description", "press: buttons held together (trigger, grip, a = A/X, b = B/Y, thumbstick = click); optional with stick" } } },
 								{ "stick", json{ { "type", "array" }, { "minItems", 2 }, { "maxItems", 2 }, { "items", json{ { "type", "number" }, { "minimum", -1 }, { "maximum", 1 } } }, { "description", "press: thumbstick deflection [x, y] held for durationMs (x right, y up), then back to center; touches the stick, does not click it" } } },
 								{ "delayMs", json{ { "type", "integer" }, { "minimum", 0 }, { "maximum", 30000 }, { "description", "press: wait this long before pressing (default 0)" } } },
-								{ "durationMs", json{ { "type", "integer" }, { "minimum", 10 }, { "maximum", 10000 }, { "description", "press: how long the buttons / stick stay held (default 100)" } } },
+								{ "durationMs", json{ { "type", "integer" }, { "minimum", 10 }, { "maximum", 10000 }, { "description", "keyboard: tap duration (default 50, max 5000); sequence tap/wait event duration. vrTrackedSet press: how long the buttons / stick stay held (default 100)" } } },
 								{ "hands", json{ { "oneOf", json::array({ json{ { "type", "string" }, { "enum", json::array({ "ready" }) } }, json{ { "type", "object" } } }) }, { "description", "pose: 'ready' for both hands, or {left?, right?} (or primary? / offhand?) each 'ready', {node, root?, front?, offset?:[x,y,z]} (that controller's wand at a node of the player, front world units in front of it along the facing, plus a world offset; root 'player' (body) or 'firstPerson' picks the skeleton the node is searched in) or {world:[x,y,z], headOffset?:[outward,forward,up]} (headOffset: world units along the HMD's axes as posed, outward toward that hand's own side, so one offset mirrors around the head); a node or world hand takes pitch / yaw (degrees, -180..180) for how the controller points, or yawIn instead of yaw (degrees, positive turns the controller toward the body for either hand); an absent hand stays where it is held" } } },
 								{ "head", json{ { "oneOf", json::array({ json{ { "type", "string" }, { "enum", json::array({ "ready", "down" }) } }, json{ { "type", "object" } } }) }, { "description", "pose: 'ready' (pitch -22, yaw 0), 'down' (pitch -75, yaw 0) or {pitch?, yaw?, lookAt?, root?, eyeHeight?, cameraHeight?} - pitch in degrees (-85..85, negative looks down) and yaw (-180..180, positive turns left), absent keeps the held head; lookAt 'left' | 'right' | 'primary' | 'offhand' | 'hands' | <node> | [x,y,z] computes both instead (pitch clamped to 85), root 'player' or 'firstPerson' for a node; eyeHeight (0.3..2.5) the injected eye height in tracking meters, instead of the one cameraHeight gives; cameraHeight (1..1000) world units above the player's feet the camera should sit at (default 115, a natural FRIK body); either height starts a fresh hold" } } },
 								{ "moveMs", json{ { "type", "integer" }, { "minimum", 0 }, { "maximum", 5000 }, { "description", "pose: how long a move takes, so it is seen (default 300)" } } },

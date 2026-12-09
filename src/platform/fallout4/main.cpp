@@ -5,6 +5,7 @@
 #include "core/GameState.h"
 #include "core/Host.h"
 #include "core/HostApi.h"
+#include "core/KeyboardInput.h"
 #include "core/Server.h"
 #include "core/VRInput.h"
 #include "core/tools/CommonTools.h"
@@ -334,12 +335,15 @@ namespace
 				g_server->Events().Publish("lifecycle", dvb::json{ { "event", event } });
 		}
 
-		// Never carry an injected tracked set across a scene reset.
+		// Never carry an injected tracked set or a held key across a scene reset.
 		if (g_server) {
-			if (a_msg->type == F4SE::MessagingInterface::kPreLoadGame)
+			if (a_msg->type == F4SE::MessagingInterface::kPreLoadGame) {
 				dvb::ReleaseVRInputForLifecycle("preLoadGame");
-			else if (a_msg->type == F4SE::MessagingInterface::kNewGame)
+				dvb::keyboard::ReleaseForLifecycle();
+			} else if (a_msg->type == F4SE::MessagingInterface::kNewGame) {
 				dvb::ReleaseVRInputForLifecycle("newGame");
+				dvb::keyboard::ReleaseForLifecycle();
+			}
 		}
 	}
 }

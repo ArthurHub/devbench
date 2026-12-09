@@ -40,6 +40,11 @@ namespace dvb
 	};
 
 	EngineButton EngineButtonOf(std::uint16_t a_code);
+
+	// The Windows virtual-key code of a catalog key on a US layout, left and right modifiers apart (leftShift is
+	// VK_LSHIFT), or nullopt for a scan code the catalog does not name. Fallout 4's keyboard device reports virtual
+	// keys where Skyrim's reports scan codes.
+	std::optional<std::uint8_t> VirtualKeyOf(std::uint16_t a_scancode);
 	// "directInputScanCode" or "mouseButton".
 	const char* CodeDomainOf(std::uint16_t a_code);
 	const char* EngineDeviceName(EngineDevice a_device);

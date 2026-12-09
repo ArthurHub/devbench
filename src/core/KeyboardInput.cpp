@@ -92,7 +92,7 @@ namespace dvb::keyboard
 		{
 			const auto engine = EngineButtonOf(a_key.scancode);
 			return json{ { "key", a_key.name }, { "scancode", a_key.scancode }, { "codeDomain", CodeDomainOf(a_key.scancode) },
-				{ "engineDevice", EngineDeviceName(engine.device) }, { "engineId", engine.id } };
+				{ "engineDevice", EngineDeviceName(engine.device) }, { "engineId", kbhost::EngineId(a_key.scancode) } };
 		}
 
 		struct QueueResult
