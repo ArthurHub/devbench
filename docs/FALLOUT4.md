@@ -976,17 +976,24 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
     still needs no main-thread hop, and is correct for menus that opened before devbench
     subscribed. `source` in the result says which one answered, so a `false` can be told
     apart from a blind instrument.
-  - **`MessageBoxMenu::currentMessage` is at `+0xF8` on VR, not CommonLibF4's `+0xE8`**
-    (a 0x10 base-class shift). `MessageBoxData`'s _own_ layout is byte-identical on both
-    binaries — `headerText` `+0x18`, `bodyText` `+0x28`, `buttonText` `+0x38` (a
-    `BSTArray`: `capacity` at `+0x08`, **`size` at `+0x10`**, since `sizeof(BSTArray)` is
-    0x18), `warningContext` `+0x50`, `callback` `+0x58`, `modal` `+0x64`. The wrong
-    offset points at a run of small integers with no vtable, and dereferencing it took
-    the process down. So `describe`/`accept` try both offsets, identify the winner by
-    _content_ (a vtable **and** a `bodyText` that reads as text), report which matched in
-    `currentMessageOffset`, and on failure return a hex dump rather than crashing —
-    a wrong offset here yields plausible-looking qwords, exactly as `core/gfx/Validate.h`
-    warns for the render-target seam.
+  - **`MessageBoxMenu::currentMessage` moves by runtime: `+0xE8` on 1.10.x, `+0xF0` on
+    1.11.x, `+0xF8` on VR** (VR: a 0x10 base-class shift; 1.11.x: a byte at `+0xE8` and a
+    dword at `+0xF8` around it, read off each exe's constructor). CommonLibF4VR's
+    `MessageBoxMenu::GetCurrentMessage()` gives it on every runtime. `MessageBoxData`'s
+    _own_ layout is byte-identical on all of them — `headerText` `+0x18`, `bodyText`
+    `+0x28`, `buttonText` `+0x38` (a `BSTArray`: `capacity` at `+0x08`, **`size` at
+    `+0x10`**, since `sizeof(BSTArray)` is 0x18), `warningContext` `+0x50`, `callback`
+    `+0x58`, `modal` `+0x64`. The wrong offset points at a run of small integers with no
+    vtable, and dereferencing it took the process down. So `describe`/`accept` still
+    identify the message by _content_ (a vtable **and** a `bodyText` that reads as text),
+    report the slot in `currentMessageOffset`, and on failure return a hex dump rather
+    than crashing — a wrong offset here yields plausible-looking qwords, exactly as
+    `core/gfx/Validate.h` warns for the render-target seam.
+  - **A box with no callback** (a null `+0x58`, as Papyrus's `Debug.MessageBox` makes) has
+    nobody waiting on its choice: `accept` closes it with `kHide` alone and answers
+    `callback: false`, and the engine then shows the next queued box. Live on flat
+    1.11.240 (2026-12-09): `describe` read `+0xF0`, `accept` answered SKK Fast Start's
+    new-game box through its callback and two `Debug.MessageBox` boxes without one.
 - **`game::CurrentFrame()`** reads `BSGraphics::State::frameCount` through CommonLibF4VR's
   `RelocationID(600795, 2704621)` on every runtime; the VR address library maps 600795 to
   the offset first measured by hand (0x65A2AB0). It is plausibility-gated and returns `-1`

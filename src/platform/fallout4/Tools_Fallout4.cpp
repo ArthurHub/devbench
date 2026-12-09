@@ -93,8 +93,9 @@ namespace dvb
 				return false;
 			// Text, not merely readable memory: a wrong offset lands on pointers and
 			// counters far more often than on prose, and those read as control bytes.
+			// Bytes from 0x80 up pass, as a mod's or a translation's text is UTF-8.
 			for (const unsigned char c : buf) {
-				if (c != '\t' && c != '\n' && c != '\r' && (c < 0x20 || c > 0x7E))
+				if (c != '\t' && c != '\n' && c != '\r' && (c < 0x20 || c == 0x7F))
 					return false;
 			}
 			a_out = std::move(buf);
@@ -115,31 +116,26 @@ namespace dvb
 			return found;
 		}
 
-		// MessageBoxMenu::currentMessage. CommonLibF4 says +0xE8, reverse engineered on
-		// flat-rim; on Fallout 4 VR it is measured at +0xF8 (one 0x10 base-class shift),
-		// while MessageBoxData's OWN layout is byte-for-byte the same on both. Both are
-		// tried and the winner is validated, rather than compiling in one and hoping:
-		// the offset that is wrong points at a block of small integers with no vtable,
-		// and dereferencing it is what crashed the first build.
-		constexpr std::uintptr_t kCurrentMessageOffsets[]{ 0xF8, 0xE8 };
-
-		// A MessageBoxData is identified, not assumed: a vtable AND a bodyText that
-		// reads as text. The vtable check alone already rejects the wrong offset here,
-		// but "it has a vtable" is a weak claim to hang an indirect call on.
-		bool FindMessageBoxData(std::uintptr_t a_menuVA, std::uintptr_t& a_dataVA, std::uintptr_t& a_offset)
+		// MessageBoxMenu::currentMessage, read where CommonLibF4VR's GetCurrentMessage()
+		// puts it on the running game (1.10.x +0xE8, 1.11.x +0xF0, VR +0xF8), while
+		// MessageBoxData's OWN layout is byte-for-byte the same on all of them. The
+		// pointer is still identified, not assumed: a vtable AND a bodyText that reads
+		// as text. A wrong offset points at a block of small integers with no vtable,
+		// dereferencing one is what crashed the first build, and "it has a vtable" is a
+		// weak claim to hang an indirect call on. a_offset is the slot's offset either way.
+		bool FindMessageBoxData(RE::MessageBoxMenu& a_menu, std::uintptr_t& a_dataVA, std::uintptr_t& a_offset)
 		{
-			for (const auto off : kCurrentMessageOffsets) {
-				std::uintptr_t candidate = 0;
-				if (!ReadQWord(a_menuVA + off, candidate) || !LooksLikeVTableObject(candidate))
-					continue;
-				std::string body;
-				if (!TryReadBSString(candidate + 0x28, body))
-					continue;
-				a_dataVA = candidate;
-				a_offset = off;
-				return true;
-			}
-			return false;
+			const auto menuVA = reinterpret_cast<std::uintptr_t>(&a_menu);
+			const auto slotVA = reinterpret_cast<std::uintptr_t>(&a_menu.GetCurrentMessage());
+			a_offset = slotVA - menuVA;
+			std::uintptr_t candidate = 0;
+			if (!ReadQWord(slotVA, candidate) || !LooksLikeVTableObject(candidate))
+				return false;
+			std::string body;
+			if (!TryReadBSString(candidate + 0x28, body))
+				return false;
+			a_dataVA = candidate;
+			return true;
 		}
 
 		json HexDump(std::uintptr_t a_base, std::size_t a_len)
@@ -702,11 +698,10 @@ namespace dvb
 			}
 
 			if (action == "describe") {
-				// Read the active MessageBoxMenu's data. CommonLibF4 has no
-				// GetCurrentMessageBoxData() convenience wrapper (unlike CommonLibSSE-NG's
-				// Skyrim build), so this goes at `currentMessage` directly — but through
-				// guarded reads, because those offsets are flat-rim's and this is VR. See
-				// the block comment on the read helpers above: the naive version crashed.
+				// Read the active MessageBoxMenu's data: its currentMessage through
+				// CommonLibF4VR's runtime-switched GetCurrentMessage(), and the data itself
+				// through guarded reads. See the block comment on the read helpers above:
+				// the naive version crashed.
 				const bool raw = a_args.value("raw", false);
 				return MainThread::RunAndWait([raw]() -> json {
 					auto* ui = RE::UI::GetSingleton();
@@ -717,7 +712,7 @@ namespace dvb
 					const auto     menuVA = reinterpret_cast<std::uintptr_t>(mbm.get());
 					std::uintptr_t dataVA = 0;
 					std::uintptr_t msgOffset = 0;
-					const bool     found = FindMessageBoxData(menuVA, dataVA, msgOffset);
+					const bool     found = FindMessageBoxData(*mbm, dataVA, msgOffset);
 
 					json out{
 						{ "messageBoxOpen", true },
@@ -725,12 +720,13 @@ namespace dvb
 						{ "layoutValidated", found },
 					};
 					if (!found) {
-						out["note"] =
-							"no slot on the menu (+0xF8 VR, +0xE8 flat-rim) points at something that reads as a "
+						out["note"] = std::format(
+							"currentMessage (+0x{:X} on this runtime) does not point at something that reads as a "
 							"MessageBoxData -- vtable plus a bodyText that is actually text. Nothing was "
 							"dereferenced. `menuBytes` is the menu object's memory: find the slot pointing at an "
-							"object whose +0x28 holds the dialog text, and add that offset to "
-							"kCurrentMessageOffsets.";
+							"object whose +0x28 holds the dialog text, and fix MessageBoxMenu::GetCurrentMessage() "
+							"in CommonLibF4VR for this runtime.",
+							msgOffset);
 						out["menuBytes"] = HexDump(menuVA, 0x140);
 						return out;
 					}
@@ -796,6 +792,10 @@ namespace dvb
 				// call is gated on the whole chain validating first, and refuses with an
 				// explanation rather than rolling the dice. Run `describe` to see the
 				// evidence behind a refusal.
+				//
+				// A box with no callback (a null +0x58, as Papyrus's Debug.MessageBox makes)
+				// has nobody waiting on its choice: kHide alone closes it, and the engine
+				// then shows the next queued box, as measured on flat 1.11.240.
 				const int index = a_args.value("index", 0);
 				if (index < 0 || index > 255)
 					throw ToolError(400, std::format("invalid index '{}' (button index is a uint8)", index));
@@ -809,21 +809,31 @@ namespace dvb
 					const auto     menuVA = reinterpret_cast<std::uintptr_t>(mbm.get());
 					std::uintptr_t dataVA = 0;
 					std::uintptr_t msgOffset = 0;
-					if (!FindMessageBoxData(menuVA, dataVA, msgOffset))
+					if (!FindMessageBoxData(*mbm, dataVA, msgOffset))
 						return json{
 							{ "accepted", false },
-							{ "reason",
-								"could not identify the MessageBoxData on this menu (tried +0xF8 and +0xE8) "
-								"-- refusing to call through an unverified layout. See `describe`." },
+							{ "reason", std::format("could not identify the MessageBoxData on this menu (currentMessage at "
+													"+0x{:X}) -- refusing to call through an unverified layout. See "
+													"`describe`.",
+											msgOffset) },
 						};
 
 					std::uintptr_t cbVA = 0;
-					if (!ReadQWord(dataVA + 0x58, cbVA) || !LooksLikeVTableObject(cbVA))
+					if (ReadQWord(dataVA + 0x58, cbVA) && cbVA == 0) {
+						if (auto* q = RE::UIMessageQueue::GetSingleton())
+							q->AddMessage(RE::MessageBoxMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide);
+						return json{
+							{ "accepted", true },
+							{ "index", index },
+							{ "callback", false },
+							{ "currentMessageOffset", std::format("0x{:X}", msgOffset) },
+						};
+					}
+					if (!LooksLikeVTableObject(cbVA))
 						return json{
 							{ "accepted", false },
-							{ "reason", std::format("callback (+0x58) = 0x{:X} is not a polymorphic object -- refusing "
-													"to call it. This dialog may have no callback at all (not every "
-													"message box has one). See `describe`.",
+							{ "reason", std::format("callback (+0x58) = 0x{:X} is neither null nor a polymorphic object "
+													"-- refusing to call it. See `describe`.",
 											cbVA) },
 						};
 
