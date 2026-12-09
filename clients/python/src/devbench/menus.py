@@ -27,7 +27,8 @@ def close_dialogs(bench: Devbench, limit: int = 20, pause: float = 0.5) -> list[
     Answer each open message box with its first button, as a new game's mod popups need, and return what each said
     ("header body", or "(not read: <error>)" when describe fails; the box is answered anyway). Stops after limit
     answers even with a box still open, and waits pause seconds after each for the next box to show. A refused
-    accept raises DevbenchError.
+    accept, an error or an answer with accepted false, raises DevbenchError with what the box said and why: the box
+    stays open, so answering it again would only repeat the refusal.
     """
     answered: list[str] = []
     while len(answered) < limit and bench.tool("menu", action="list")["messageBoxOpen"]:
@@ -35,7 +36,13 @@ def close_dialogs(bench: Devbench, limit: int = 20, pause: float = 0.5) -> list[
             said = message_box_text(bench)
         except DevbenchError as error:
             said = f"(not read: {error})"
-        bench.tool("menu", action="accept", index=0)
+        answer = bench.tool("menu", action="accept", index=0)
+        if answer.get("accepted") is False:
+            raise DevbenchError(
+                f"menu accept: the message box {said!r} was not answered: {answer.get('reason')}",
+                tool="menu",
+                answer=answer,
+            )
         answered.append(said)
         time.sleep(pause)
     return answered

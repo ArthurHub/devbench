@@ -110,6 +110,18 @@ def test_close_dialogs_raises_on_a_refused_accept(fake, bench):
         close_dialogs(bench, pause=0)
 
 
+def test_close_dialogs_raises_on_an_accept_that_answers_not_accepted(fake, bench):
+    menus = FakeMenus([{"bodyText": "stuck"}])
+    fake.tools["menu"] = lambda args: (
+        {"ok": True, "accepted": False, "reason": "could not identify the MessageBoxData"}
+        if args.get("action") == "accept"
+        else menus(args)
+    )
+
+    with pytest.raises(DevbenchError, match="'stuck' was not answered: could not identify the MessageBoxData"):
+        close_dialogs(bench, pause=0)
+
+
 def test_close_menus_ignores_a_refusal(fake, bench):
     menus = FakeMenus([], refuse={"PauseMenu"})
     fake.tools["menu"] = menus

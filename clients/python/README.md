@@ -73,7 +73,8 @@ close_menus(bench, ["PauseMenu"])  # a refused close is ignored
 ```
 
 A command that does not compile raises `DevbenchError`, and so does `console_number` when the output holds no number.
-`close_dialogs` returns what each box said and gives up after `limit` (20) answers.
+`close_dialogs` returns what each box said and gives up after `limit` (20) answers. A box the game cannot answer
+(`accept` refused, or answered `accepted: false`) raises `DevbenchError` with its text and the reason.
 
 Read and write files as the game sees them, through devbench's `files` tool. `root` is `"data"` (the Data folder,
 mod manager's virtual files included) or `"mygames"` (Documents/My Games/<game>):
