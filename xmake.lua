@@ -189,6 +189,7 @@ add_files("src/core/Host.cpp", "src/core/Log.cpp") -- the platform seam, stubbed
 -- their PCH, so both would keep compiling.
 add_files("src/core/HostApi.cpp", "src/core/ToolExtensions.cpp")
 add_files("src/core/KeyboardInputState.cpp") -- key resolution + lease ownership; pure logic
+add_files("src/core/KeyboardInput.cpp") -- the keyboard device; KeyboardInput_test.cpp supplies the kbhost seam
 add_files("src/core/VRInputState.cpp") -- atomic tracked-set validation/encoding; pure logic
 add_files("src/core/ConsoleCaptureLogic.cpp") -- console capture slicing + line sampler; pure logic
 add_files("src/core/HeldLightsLogic.cpp") -- held-light search coverage and counts; pure logic
