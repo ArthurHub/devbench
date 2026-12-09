@@ -559,6 +559,8 @@ def game(bench: Devbench, pytestconfig: pytest.Config) -> Iterator[Devbench]:
         record.note("Ran in the game already loaded.")
     else:
         record.note(f"Ran in the game already in {entered.cell}.")
+    if entered.brought_to_front:
+        record.note("The game's world only started with its window in front, which the run brought it to for a moment.")
     if entered.quiet is False:
         record.note("The game still popped up dialogs at the settle limit: the tests started anyway.")
 

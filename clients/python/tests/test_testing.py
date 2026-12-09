@@ -66,7 +66,9 @@ class FakeGame:
         self.menus_broken = False
         fake.tools["ping"] = lambda args: {"ok": True, "game": "fallout4", "vr": True}
         fake.tools["menu"] = self._menu
-        fake.tools["inspect"] = lambda args: {"ok": True, "playerLoaded": True}
+        # game time moves on each read, so the world runs
+        self.game_hour = 12.0
+        fake.tools["inspect"] = self._inspect
         fake.tools["console"] = lambda args: {"ok": True, "compiled": True, "lines": ["GetInCell >> 1.00"]}
         fake.tools["mymod"] = lambda args: self._mod(args, version, actions)
         fake.tools["files"] = self.files
@@ -83,6 +85,12 @@ class FakeGame:
                 if key in args:
                     setattr(self, {"names": "menus", "broken": "menus_broken"}.get(key, key), args[key])
         return {"ok": True, "version": version, "actions": list(actions)}
+
+    def _inspect(self, args):
+        if args.get("kind") == "scene":
+            self.game_hour += 0.01
+            return {"ok": True, "gameHour": self.game_hour}
+        return {"ok": True, "playerLoaded": True, "vr": True}
 
     def _dump(self, args):
         assert (args["action"], args["maxDimension"]) == ("dump", 2048)

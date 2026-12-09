@@ -1,5 +1,6 @@
 """Fallout 4 game setup: a game entered from the main menu or reused, refused elsewhere, and settled."""
 
+import contextlib
 import json
 import re
 
@@ -7,11 +8,13 @@ import pytest
 from fake_devbench import FakeFiles
 
 from devbench import DevbenchError, RequirementError
+from devbench.games import fallout4
 from devbench.games.fallout4 import (
     ANY_CELL,
     Entered,
     NodeTrack,
     Settled,
+    WorldRunning,
     at_main_menu_or_in_game,
     draw_weapon,
     enter_game,
@@ -29,6 +32,7 @@ from devbench.games.fallout4 import (
     step_into_power_armor,
     step_out_of_power_armor,
     unequip,
+    wait_world_running,
 )
 
 # a poll fast enough that a test waits milliseconds
@@ -40,7 +44,8 @@ class FakeGame:
     A scripted game behind the menu, inspect and console tools. menus are the open menus; cell is the player's cell.
     A coc shows LoadingMenu for load_polls menu lists, then the HUD in the target cell. boxes is the queue of open
     message boxes; pop_up(n) is asked at the nth menu list and returns a box text to open, or None. commands records
-    the console commands.
+    the console commands. Game time moves on each scene read, unless the world is stalled: then FaderMenu is open and
+    time stands, until the game's window comes to the front (FakeWindow).
     """
 
     def __init__(
@@ -53,6 +58,8 @@ class FakeGame:
         load_polls=2,
         pop_up=None,
         loads=True,
+        stalled=False,
+        vr=False,
     ):
         self.menus = list(menus)
         self.cell = cell
@@ -62,14 +69,24 @@ class FakeGame:
         self.load_polls = load_polls
         self.pop_up = pop_up
         self.loads = loads
+        self.stalled = stalled
+        self.vr = vr
+        self.game_hour = 12.0
         self.commands = []
         self.lists = 0
         self._loading = None
 
     def install(self, fake):
         fake.tools["menu"] = self.menu
-        fake.tools["inspect"] = lambda args: {"ok": True, "playerLoaded": self.player_loaded}
+        fake.tools["inspect"] = self.inspect
         fake.tools["console"] = self.console
+
+    def inspect(self, args):
+        if args.get("kind") == "scene":
+            if not self.stalled:
+                self.game_hour += 0.01
+            return {"ok": True, "gameHour": self.game_hour}
+        return {"ok": True, "playerLoaded": self.player_loaded, "vr": self.vr, "pid": 4242}
 
     def menu(self, args):
         action = args["action"]
@@ -78,7 +95,8 @@ class FakeGame:
             self._advance_load()
             if self.pop_up and (text := self.pop_up(self.lists)):
                 self.boxes.append(text)
-            return {"ok": True, "openMenus": list(self.menus), "messageBoxOpen": bool(self.boxes)}
+            menus = [*self.menus, "FaderMenu"] if self.stalled and "HUDMenu" in self.menus else list(self.menus)
+            return {"ok": True, "openMenus": menus, "messageBoxOpen": bool(self.boxes)}
         if action == "describe":
             return {"ok": True, "headerText": "", "bodyText": self.boxes[0]}
         if action == "accept":
@@ -147,6 +165,97 @@ def test_enter_game_raises_when_the_hud_never_comes(fake, bench):
 
     with pytest.raises(TimeoutError, match="the game in QASmoke"):
         enter_game(bench, timeout=0.1, **FAST)
+
+
+class FakeWindow:
+    """
+    devbench.window.in_front for a FakeGame: records the pid it was asked for and when the foreground was given back;
+    a window that gets the foreground (takes=True) starts the stalled world.
+    """
+
+    def __init__(self, game, takes=True):
+        self.game = game
+        self.takes = takes
+        self.calls = []
+
+    @contextlib.contextmanager
+    def in_front(self, pid):
+        self.calls.append(("front", pid))
+        if self.takes:
+            self.game.stalled = False
+        try:
+            yield self.takes
+        finally:
+            self.calls.append(("back", pid))
+
+
+@pytest.fixture
+def window_of(monkeypatch):
+    """Install a FakeWindow for a game, in place of the real window switch."""
+
+    def install(game, takes=True):
+        faked = FakeWindow(game, takes)
+        monkeypatch.setattr(fallout4.window, "in_front", faked.in_front)
+        return faked
+
+    return install
+
+
+def test_enter_game_brings_a_stalled_flat_game_to_the_front_until_its_world_runs(fake, bench, window_of):
+    game = FakeGame(stalled=True)
+    game.install(fake)
+    faked = window_of(game)
+
+    entered = enter_game(bench, quiet=0.05, **FAST)
+
+    assert entered.brought_to_front
+    assert faked.calls == [("front", 4242), ("back", 4242)]
+    assert not game.stalled
+
+
+def test_enter_game_waits_for_a_reused_game_to_run_too(fake, bench, window_of):
+    game = FakeGame(menus=["HUDMenu"], cell="QASmoke", stalled=True)
+    game.install(fake)
+    window_of(game)
+
+    assert enter_game(bench, **FAST).brought_to_front
+
+
+def test_a_running_world_is_not_brought_to_the_front(fake, bench, window_of):
+    game = FakeGame(menus=["HUDMenu"])
+    game.install(fake)
+    faked = window_of(game)
+
+    assert wait_world_running(bench, front_after=0, **FAST) == WorldRunning(dialogs=[], brought_to_front=False)
+    assert faked.calls == []
+
+
+def test_a_stalled_vr_world_is_not_brought_to_the_front_and_times_out(fake, bench, window_of):
+    game = FakeGame(menus=["HUDMenu"], stalled=True, vr=True)
+    game.install(fake)
+    faked = window_of(game)
+
+    with pytest.raises(TimeoutError, match="the black fade \\(FaderMenu\\) is still up"):
+        wait_world_running(bench, timeout=0.1, front_after=0, **FAST)
+    assert faked.calls == []
+
+
+def test_a_world_the_front_does_not_start_times_out_and_gives_the_foreground_back(fake, bench, window_of):
+    game = FakeGame(menus=["HUDMenu"], stalled=True)
+    game.install(fake)
+    faked = window_of(game, takes=False)
+
+    with pytest.raises(TimeoutError, match="did not start within 0.1 s"):
+        wait_world_running(bench, timeout=0.1, front_after=0, **FAST)
+    assert faked.calls == [("front", 4242), ("back", 4242)]
+
+
+def test_wait_world_running_answers_boxes_meanwhile(fake, bench, window_of):
+    game = FakeGame(menus=["HUDMenu"], boxes=["Mod installed"])
+    game.install(fake)
+    window_of(game)
+
+    assert wait_world_running(bench, **FAST).dialogs == ["Mod installed"]
 
 
 def test_enter_game_reuses_a_game_in_the_cell(fake, bench):

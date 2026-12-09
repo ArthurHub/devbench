@@ -48,6 +48,14 @@ nothing. `alwaysActive` forces `[General] bAlwaysActive` on in the running game 
 `kGameDataReady` (the INI file is not changed). Flat Fallout 4 needs it: the game stops its
 main loop while its window is in the background, and every main-thread tool then answers 504.
 VR keeps running unfocused. Skyrim's live `game setAlwaysActive` has no Fallout counterpart yet.
+It is not the whole story on flat (1.11.240, 2026-12-09): the first new game started from the
+main menu (`coc` there) with the window in the background loads, but its world does not
+start — the load's black fade (`FaderMenu`) stays up, game time does not move and queued
+console commands wait — until the window comes to the front once; the game then runs in the
+background. Later `coc`s and save loads in the background finish on their own, and
+`fSaveGameFadeInDuration` plays no part. Why is not known. The Python client's
+`fallout4.wait_world_running` (in `enter_game`) brings the window to the front for a moment
+when it sees the stall.
 
 Default ports — distinct per game _and_ runtime, so Skyrim and Fallout can be up at the
 same time without either moving:

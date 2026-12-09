@@ -186,13 +186,19 @@ Put Fallout 4 (or VR) in a test cell, so nothing a run does reaches a save:
 ```python
 from devbench.games import fallout4
 
-entered = fallout4.enter_game(bench)  # cell="QASmoke"; Entered(started, dialogs, quiet, cell)
+entered = fallout4.enter_game(bench)  # cell="QASmoke"; Entered(started, dialogs, quiet, cell, brought_to_front)
 fallout4.in_cell(bench, "QASmoke")  # False at the main menu
+fallout4.wait_world_running(bench)  # WorldRunning(dialogs, brought_to_front)
 fallout4.settle(bench, quiet=10, limit=120)  # Settled(dialogs, quiet)
 ```
 
 From the main menu `enter_game` runs `coc <cell>`, waits up to `timeout` (300 s) for the HUD with no main menu or
-loading screen, then settles: it waits until no message box has popped up for `quiet` seconds, answering each with its
+loading screen, then waits for the world to run, as it does for a game it reuses: `wait_world_running` waits until the
+black fade of the load (`FaderMenu`) is gone and game time moves, answering message boxes meanwhile, and raises
+`TimeoutError` after 60 s. Flat Fallout 4's first new game from the main menu does not start while its window is in the
+background, `bAlwaysActive` or not: a flat game still stalled after 5 s has its window brought to the front (on
+Windows, no key or click sent) until its world runs, and the foreground given back after. Then `enter_game`
+settles: it waits until no message box has popped up for `quiet` seconds, answering each with its
 first button, and gives up after `limit` seconds with `quiet` False. A game already in the cell is reused
 (`started` False, `quiet` None); a game in another cell, or a load in progress, raises `RequirementError`. A suite
 that needs no particular cell passes `cells`: a game already in the cell or in one of `cells` is reused (`Entered.cell`

@@ -14,10 +14,11 @@ from __future__ import annotations
 import http.client
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from typing import Any
 
+from devbench import window
 from devbench.checks import RequirementError
 from devbench.client import Devbench, DevbenchError
 from devbench.console import console, console_number
@@ -50,13 +51,63 @@ class Entered:
     What enter_game did: started is False when it reused a game already loaded; dialogs holds every dialog it
     closed; quiet is the settle's outcome after a start, None on a reuse (nothing was settled). cell is the cell the
     game is in: the start cell after a start, the accepted cell it matched on a reuse, None on a reuse under ANY_CELL
-    (the cell was not looked at).
+    (the cell was not looked at). brought_to_front is whether the world only started once the game's window came to
+    the front (wait_world_running).
     """
 
     started: bool
     dialogs: list[str]
     quiet: bool | None
     cell: str | None = None
+    brought_to_front: bool = False
+
+
+@dataclass(frozen=True)
+class WorldRunning:
+    """
+    What wait_world_running did: the dialogs it closed meanwhile, and whether it brought the game's window to the
+    front to get the world started.
+    """
+
+    dialogs: list[str]
+    brought_to_front: bool
+
+
+def _game_hour(bench: Devbench) -> float:
+    return float(bench.tool("inspect", kind="scene")["gameHour"])
+
+
+def wait_world_running(
+    bench: Devbench, timeout: float = 60, front_after: float = 5, interval: float = 1.0
+) -> WorldRunning:
+    """
+    Wait until the loaded game's world runs: no FaderMenu (the black fade of a load) and game time moving, answering
+    message boxes meanwhile. A flat game still stalled after front_after seconds has its window brought to the front
+    until the world runs, and the foreground given back after: flat's first new game from the main menu does not
+    start in the background, bAlwaysActive or not. Raises TimeoutError after timeout seconds, naming what held. A
+    world whose time does not move by design (a timescale of 0) never passes.
+    """
+    pause = min(_DIALOG_PAUSE, interval)
+    state = bench.tool("inspect", kind="state")
+    dialogs: list[str] = []
+    start = time.monotonic()
+    first = _game_hour(bench)
+    tried = brought = False
+    with ExitStack() as stack:
+        while True:
+            dialogs.extend(close_dialogs(bench, pause=pause))
+            fading = "FaderMenu" in open_menus(bench)
+            hour = _game_hour(bench)
+            if not fading and hour != first:
+                return WorldRunning(dialogs, brought)
+            elapsed = time.monotonic() - start
+            if not tried and not state.get("vr") and state.get("pid") and elapsed >= front_after:
+                tried = True
+                brought = stack.enter_context(window.in_front(int(state["pid"])))
+            if elapsed >= timeout:
+                held = "the black fade (FaderMenu) is still up" if fading else f"game time is stuck at {hour:.3f}"
+                raise TimeoutError(f"the game's world did not start within {timeout} s: {held}")
+            time.sleep(interval)
 
 
 def at_main_menu_or_in_game(menus: Sequence[str]) -> bool:
@@ -125,8 +176,9 @@ def enter_game(
 ) -> Entered:
     """
     A game in the cell, so nothing a test does reaches a save. From the main menu: coc to it, wait up to timeout
-    seconds for the HUD with no MainMenu or LoadingMenu, then settle (quiet, limit). A game already loaded is reused
-    when the player is in the cell or in one of cells (None: the cell only); cells=ANY_CELL reuses it whatever its
+    seconds for the HUD with no MainMenu or LoadingMenu, wait for the world to run (wait_world_running: on flat it
+    may bring the window to the front), then settle (quiet, limit). A game already loaded is reused when the player is
+    in the cell or in one of cells (None: the cell only), once its world runs; cells=ANY_CELL reuses it whatever its
     cell, which also lets a run reach a save. Another loaded game, or none (mid-load), raises RequirementError.
     Dialogs are answered throughout.
     """
@@ -148,7 +200,9 @@ def enter_game(
                 raise RequirementError(
                     f"a game outside {where} is loaded: quit to the main menu, and a new game is started in {cell}"
                 )
-        return Entered(False, close_dialogs(bench, pause=pause), None, found)
+        reused = close_dialogs(bench, pause=pause)
+        running = wait_world_running(bench, interval=interval)
+        return Entered(False, reused + running.dialogs, None, found, running.brought_to_front)
 
     # a coc behind a modal does nothing, so a mod's popup at the main menu is answered first
     dialogs = close_dialogs(bench, pause=pause)
@@ -168,8 +222,9 @@ def enter_game(
     # a coc is neither a new game nor a load to F4SE: the game is in once the main menu and the loading screen are
     # gone and the HUD is up
     wait_until(in_game, timeout, interval=interval, what=f"the game in {cell}")
+    running = wait_world_running(bench, interval=interval)
     settled = settle(bench, quiet=quiet, limit=limit, interval=interval)
-    return Entered(True, dialogs + settled.dialogs, settled.quiet, cell)
+    return Entered(True, dialogs + running.dialogs + settled.dialogs, settled.quiet, cell, running.brought_to_front)
 
 
 def item_count(bench: Devbench, form: str) -> int:
