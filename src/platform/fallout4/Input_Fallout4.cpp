@@ -61,20 +61,30 @@ namespace dvb
 			if (a_args.contains("action") && !a_args["action"].is_string())
 				throw ToolError(400, "'action' must be a string");
 			const std::string action = a_args.value("action", std::string("capabilities"));
-			if (action == "capabilities")
+			if (action == "capabilities") {
+				json keys = keyboard::Capabilities();
+				keys["actions"].push_back("type");
+				keys["maximumTypeUnits"] = kMaximumTypeUnits;
 				return json{
 					{ "contract", keyboard::Contract() },
 					{ "capabilities", json{
-										  { "keyboard", keyboard::Capabilities() },
+										  { "keyboard", std::move(keys) },
 										  { "mouse", json{ { "actions", json::array({ "down", "up", "tap", "click" }) }, { "buttons", json::array({ "left", "right", "middle" }) } } },
 										  { "vrTrackedSet", VRInputCapabilities() },
 									  } },
 				};
+			}
 			if (a_args.contains("device") && !a_args["device"].is_string())
 				throw ToolError(400, "'device' must be a string");
 			const std::string device = a_args.value("device", std::string("vrTrackedSet"));
-			if (device == "keyboard")
+			if (device == "keyboard") {
+				if (action == "type") {
+					if (!a_args.contains("text") || !a_args["text"].is_string())
+						throw ToolError(400, "keyboard type needs a string 'text'");
+					return TypeText(a_args["text"].get<std::string>());
+				}
 				return keyboard::Handle(a_args, a_ctx);
+			}
 			if (device == "mouse") {
 				if (action == "move" || action == "status")
 					return HandleMousePointer(action, a_args);
@@ -124,7 +134,12 @@ namespace dvb
 			"owner 409), repeated every frame like a real held key; 'up' releases it; 'tap' presses for durationMs "
 			"(default 50); 'sequence' runs a prevalidated balanced list of tap / down / up / wait events (afterMs "
 			"optional) and injects nothing if it does not balance; 'releaseAll' releases this owner's keys. Held keys are "
-			"released on load and new game; input.keyboard events report accepted downs and ups. device='mouse' takes "
+			"released on load and new game; input.keyboard events report accepted downs and ups. A key's down and up also "
+			"go to the game's window as WM_KEYDOWN / WM_KEYUP, so an ImGui text field gets Backspace, Enter or the arrows "
+			"and a down types the key's character, as a real key does; a posted modifier does not make a chord there. "
+			"'type' (text, up to 1024 UTF-16 units) posts the text to the game's window as WM_CHAR: an ImGui text field "
+			"and the game's own (the console) take it; a character outside the system's code page arrives as '?'. "
+			"device='mouse' takes "
 			"'down' / 'up' / 'tap' / 'click' (button left | right | middle, default left) through the same queue, 'move' "
 			"(x, y) places the game's menu cursor in its own pixels (the screen's, from the top left, within its constraints) "
 			"and tells the menus that show it, and 'status' reads it back { x, y, min, max, registeredCursors }; a real mouse "
@@ -180,9 +195,10 @@ namespace dvb
 		input.inputSchema = json{
 			{ "type", "object" },
 			{ "properties", json{
-								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "observe", "sequence", "stop", "releaseAll", "press", "pose", "handedness", "down", "up", "tap", "click", "move" }) } } },
+								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "observe", "sequence", "stop", "releaseAll", "press", "pose", "handedness", "down", "up", "tap", "click", "move", "type" }) } } },
 								{ "device", json{ { "type", "string" }, { "enum", json::array({ "keyboard", "mouse", "vrTrackedSet" }) }, { "description", "the device acted on (default vrTrackedSet)" } } },
 								{ "key", json{ { "oneOf", json::array({ json{ { "type", "string" } }, json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 258 } } }) }, { "description", "keyboard down/up/tap: documented key name, raw DirectInput scancode (1-255), or mouse button code (256-258 = mouseLeft / mouseRight / mouseMiddle)" } } },
+								{ "text", json{ { "type", "string" }, { "minLength", 1 }, { "description", "keyboard type: the text posted to the game's window as typed characters (up to 1024 UTF-16 units)" } } },
 								{ "x", json{ { "type", "number" }, { "description", "mouse move: the menu cursor's x, in its pixels from the screen's left" } } },
 								{ "y", json{ { "type", "number" }, { "description", "mouse move: the menu cursor's y, in its pixels from the screen's top" } } },
 								{ "button", json{ { "type", "string" }, { "enum", json::array({ "left", "right", "middle" }) }, { "description", "mouse down/up/tap/click: button (default left)" } } },

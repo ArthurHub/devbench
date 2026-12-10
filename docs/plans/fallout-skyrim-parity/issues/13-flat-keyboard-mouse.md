@@ -80,7 +80,12 @@ flat 1.11.240:
 - Done 2026-12-09 (devbench, "place and read the menu cursor on flat"): the cursor moves to a given position over Mods Config's window, and clicks
   there press its buttons, rows and switches. A drag that moves the window is not tried yet.
 - Later: a gamepad button press and a stick deflection navigate a menu; Mods Config's `sOpenMenuPad` opens it.
-- Typed text reaches a focused Mods Config text field, and the console's.
+- Done 2026-12-09 (devbench, typed text): typed text reaches a focused Mods Config text field (its search) and the
+  console. `device='keyboard' action='type'` posts `WM_CHAR` to the game's window, and every key's down and up go
+  there too as `WM_KEYDOWN` / `WM_KEYUP`, so a field gets Backspace and Enter; the game's window procedure turns
+  `WM_CHAR` into the queue's character events. Posted modifiers make no chord in an ImGui field (it reads
+  `GetKeyState`). On VR the search field took it too; the VR console got the characters in the queue but ran
+  nothing, under VRto3D, which upsets the console (not pursued).
 - Owner leases, expiry and load-time release work; the pure part is unit-tested in core.
 - `capabilities` reports each device on flat; schema, bridge fallback, Python client helpers, FALLOUT4.md updated.
 

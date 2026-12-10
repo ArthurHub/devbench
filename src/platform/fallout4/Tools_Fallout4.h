@@ -35,6 +35,12 @@ namespace dvb
 	/// Register `game` (list, load and save games). Called by RegisterGameTools.
 	void RegisterGameSaveTool(ToolRegistry& a_registry);
 
+	/// The most UTF-16 units one keyboard `type` posts.
+	inline constexpr int kMaximumTypeUnits = 1024;
+
+	/// Any thread. `input` device='keyboard' action='type': posts text to the game's window (Keyboard_Fallout4.cpp).
+	json TypeText(std::string_view a_utf8);
+
 	/// Any thread. Runs one `game` tool action (Game_Fallout4.cpp); the console's load and save use it.
 	json GameSaveHandler(const json& a_args);
 

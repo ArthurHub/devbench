@@ -1,3 +1,5 @@
+#include "Tools_Fallout4.h"
+
 #include "core/GameState.h"
 #include "core/KeyboardHost.h"
 #include "core/MainThread.h"
@@ -6,7 +8,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <format>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -46,6 +50,60 @@ namespace
 	void AddButton(RE::BSInputEventQueue& a_queue, std::uint16_t a_code, float a_value, float a_heldSecs)
 	{
 		a_queue.AddButtonEvent(DeviceOf(a_code), 0, dvb::kbhost::EngineId(a_code), a_value, a_heldSecs);
+	}
+
+	/**
+	 * The game's window, or null. Main::hwnd is read at CommonLibF4's flat offset, so it counts only when it is a window
+	 * of this process.
+	 */
+	HWND GameWindow()
+	{
+		const auto* main = RE::Main::GetSingleton();
+		if (!main)
+			return nullptr;
+		const auto window = reinterpret_cast<HWND>(main->hwnd);
+		DWORD      process = 0;
+		if (!::IsWindow(window) || !::GetWindowThreadProcessId(window, &process) || process != ::GetCurrentProcessId())
+			return nullptr;
+		return window;
+	}
+
+	/**
+	 * Posts a keyboard key's WM_KEYDOWN or WM_KEYUP to the game's window, as a real key press sends besides the raw input
+	 * the game's keyboard device reads: an ImGui text field (Mods Config's) takes its keys from the window, and the
+	 * message loop's TranslateMessage turns a down into the key's character. Modifiers go as the generic VK_SHIFT /
+	 * VK_CONTROL / VK_MENU, as Windows sends them; a posted modifier does not change GetKeyState, so a chord does not
+	 * reach ImGui as one.
+	 */
+	void PostKeyMessage(std::uint16_t a_code, bool a_down)
+	{
+		if (DeviceOf(a_code) != RE::INPUT_DEVICE::kKeyboard)
+			return;
+		const auto window = GameWindow();
+		if (!window)
+			return;
+		auto vk = static_cast<WPARAM>(dvb::kbhost::EngineId(a_code));
+		switch (vk) {
+		case VK_LSHIFT:
+		case VK_RSHIFT:
+			vk = VK_SHIFT;
+			break;
+		case VK_LCONTROL:
+		case VK_RCONTROL:
+			vk = VK_CONTROL;
+			break;
+		case VK_LMENU:
+		case VK_RMENU:
+			vk = VK_MENU;
+			break;
+		default:
+			break;
+		}
+		// repeat count 1, the scan code, the extended-key bit; a release also sets the previous-state and transition bits
+		LPARAM lparam = 1 | (static_cast<LPARAM>(a_code & 0x7F) << 16) | ((a_code & 0x80) ? (LPARAM{ 1 } << 24) : 0);
+		if (!a_down)
+			lparam |= (LPARAM{ 1 } << 30) | (LPARAM{ 1 } << 31);
+		::PostMessageW(window, a_down ? WM_KEYDOWN : WM_KEYUP, vk, lparam);
 	}
 
 	void ScheduleRepeat();
@@ -147,6 +205,7 @@ namespace dvb::kbhost
 				ScheduleRepeat();
 			}
 			AddButton(*queue, code, a_down ? 1.0F : 0.0F, a_down ? 0.0F : a_heldSecs);
+			PostKeyMessage(code, a_down);
 			return json{ { "frame", game::CurrentFrame() } };
 		});
 	}
@@ -161,5 +220,35 @@ namespace dvb::kbhost
 	{
 		std::this_thread::sleep_for(milliseconds(a_gameMs));
 		return true;
+	}
+}
+
+namespace dvb
+{
+	/**
+	 * Posts UTF-8 text to the game's window as one WM_CHAR per UTF-16 unit, as typing it would: an ImGui text field takes
+	 * it through its window hook, and the game's window procedure queues it as character events (the console). The game's
+	 * message loop reads in the system's code page, so a character outside it arrives as '?'.
+	 */
+	json TypeText(std::string_view a_utf8)
+	{
+		if (a_utf8.empty())
+			throw ToolError(400, "keyboard type needs non-empty 'text'");
+		const int units = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, a_utf8.data(), static_cast<int>(a_utf8.size()), nullptr, 0);
+		if (units <= 0)
+			throw ToolError(400, "keyboard type: 'text' is not valid UTF-8");
+		if (units > kMaximumTypeUnits)
+			throw ToolError(400, std::format("keyboard type: 'text' is {} UTF-16 units, over the {} allowed", units, kMaximumTypeUnits));
+		std::wstring wide(static_cast<std::size_t>(units), L'\0');
+		::MultiByteToWideChar(CP_UTF8, 0, a_utf8.data(), static_cast<int>(a_utf8.size()), wide.data(), units);
+
+		const auto window = GameWindow();
+		if (!window)
+			throw ToolError(503, "the game's window was not found");
+		for (const wchar_t unit : wide) {
+			if (!::PostMessageW(window, WM_CHAR, static_cast<WPARAM>(unit), 1))
+				throw ToolError(503, std::format("posting a character to the game's window failed (error {})", ::GetLastError()));
+		}
+		return json{ { "device", "keyboard" }, { "action", "type" }, { "units", units }, { "frame", game::CurrentFrame() } };
 	}
 }

@@ -165,7 +165,7 @@ Reachable over both MCP (`tools/call` on `/mcp`) and REST (`POST /api/tool/<name
 | `measure`      | Frame-time percentiles over a window: `{ fps, meanMs, minMs, p50Ms, p95Ms, p99Ms, maxMs, frames, missedTransitions }`. No engine hook.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `files`        | `list` / `read` / `write` / `delete` files under `Data/` as the game sees it (a mod manager's virtual files included) or `Documents/My Games/Fallout4[VR]/`. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `quit`         | Quit to the desktop through the engine's own shutdown, answering `{ pid, quitting, killAfterMs }` first. `killAfterMs` arms a watchdog for a shutdown that hangs. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `input`        | `device='keyboard'` and the mouse's buttons, flat and VR: keys queued into the game's own input queue, Skyrim's keyboard contract. `device='vrTrackedSet'`, VR only: synthetic HMD and controllers at the OpenVR boundary, the same contract as Skyrim's `input` tool. `sequence` plays timestamped frames of the whole tracked set, `press` holds named buttons over it, `pose` places and holds the head and hands at nodes or world points without calibrating. Skyrim's `reach` is not here. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `input`        | `device='keyboard'` and the mouse's buttons, flat and VR: keys queued into the game's own input queue, Skyrim's keyboard contract; `type` posts text to the game's window. `device='vrTrackedSet'`, VR only: synthetic HMD and controllers at the OpenVR boundary, the same contract as Skyrim's `input` tool. `sequence` plays timestamped frames of the whole tracked set, `press` holds named buttons over it, `pose` places and holds the head and hands at nodes or world points without calibrating. Skyrim's `reach` is not here. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `game`         | List, load and save games: `list` (the saves the game sees, newest first), `load` (`name`, 404 when the game has no such save), `loadLast`, `save` (`name`). Load and save are queued and finish on a later frame, announced by the `lifecycle` events `postLoadGame` / `saveGame`. The console's `load` and `save` come here. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `player`       | Power armor: `status` (`inPowerArmor`, the engine's own answer), `findPowerArmor` (frames in the player's cell, nearest first), `enterPowerArmor` / `exitPowerArmor` (instant setup through the console), `stepIn` / `stepOut` (VR: the transition a player makes, through the controllers). Weapon: `weapon` (`drawn`, `weaponState`, `equipped`), `drawWeapon` / `sheatheWeapon` (the engine's own call). Each switch waits for the engine state. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
@@ -794,6 +794,32 @@ button, a breadcrumb, a category, a mod and its page, flipped a switch and press
 Close. Hovering showed a row's help. The cursor stayed where `move` put it until the physical
 mouse moved.
 
+### Typed text
+
+A text field reads the game's window, not the input queue: an ImGui field (Mods Config's,
+through the framework's window hook) takes `WM_KEYDOWN` / `WM_CHAR`, and the game's window
+procedure turns `WM_CHAR` into the queue's character events, which the console reads. So
+`device='keyboard' action='type'` (`text`, up to 1024 UTF-16 units) posts one `WM_CHAR` per
+unit to `Main::hwnd`, and every key's down and up also go to the window as `WM_KEYDOWN` /
+`WM_KEYUP`, beside the queued button event: a field gets Backspace, Enter and the arrows, and
+the message loop's `TranslateMessage` turns a down into the key's character, as it does for a
+real key. Two limits: a posted modifier does not change `GetKeyState`, which ImGui reads, so
+Ctrl+A or Shift+Tab do not reach a field as chords (`type` covers capitals); and the loop
+reads messages in the system's code page, so a character outside it arrives as `?`.
+
+Live on flat 1.11.240 (2026-12-09), the window in the background: in the console (opened
+with `tap grave`) `type "set timescale to 7"` and `tap enter` set the timescale; in Mods
+Config's search field, clicked with the mouse, `type "Frik"` searched `Frik`, two `tap
+backspace` left `Fr`, and `tap x` made it `Frx`.
+
+On VR 1.2.72 (2026-12-09, QASmoke, the window in the background), `Main::hwnd` is the game's
+window there too (class `Fallout4VR`). The search field, pressed with a posed wand's ray (the
+framework's keyboard opened on it), took the same `Frik` / `Fr` / `Frx`. The console did not:
+a queued `tap grave` opened it and the characters reached the queue's character events (read
+from the queue's pool at +0x788, marked handled), but `set timescale to 7` and Enter left the
+timescale at 20. That setup runs VRto3D, with which the console is known to misbehave, so this
+is not taken as devbench's.
+
 ## `player`, the short version
 
 Puts the player in and out of a power armor frame so a test can set up power armor without
@@ -990,9 +1016,11 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
   - **Flat Fallout 4**: `vrTrackedSet`'s `capabilities` answers `available: false` and
     `status` `ready: false` (checked on 1.11.240, 2026-12-05). The actions answer
     503 (no OpenVR); not run.
-  - **Keyboard and mouse buttons** were run on flat 1.11.240 only (see "Keyboard and mouse
-    buttons"). Not run on 1.10.163, 1.10.984 or VR (the addresses are checked off each
-    binary); the release of held keys on load and new game was not run live (unit-tested).
+  - **Keyboard and mouse buttons** were run on flat 1.11.240 (see "Keyboard and mouse
+    buttons"), and keys on VR 1.2.72 only as far as "Typed text" says (grave, Backspace, X).
+    Not run on 1.10.163 or 1.10.984 (the addresses are checked off each binary); the release of held keys on load and new game was not run live (unit-tested).
+  - **Typed text** was run on flat 1.11.240 and VR 1.2.72 (see "Typed text"). On VR the
+    console did not take it, under VRto3D. Not run in the game's own naming fields.
 - **`record` / `replay` / `scenario` / `capture` / `papyrus`** are Skyrim-only
   so far. They are mostly pure logic around a few engine calls (`Recording.cpp` is 1014
   lines with 11 game references), so porting them is bounded work, not a rewrite.
