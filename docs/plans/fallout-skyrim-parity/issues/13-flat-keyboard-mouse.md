@@ -78,7 +78,8 @@ flat 1.11.240:
 - Done 2026-12-09 (devbench `4a026dc`): `tap Tab` opens the Pip-Boy on flat AE; `down W` for 1 s walks forward and
   releases; `mouseLeft` fires a drawn weapon; a hotkey of an installed mod triggers (Mods Config's Insert).
 - Done 2026-12-09 (devbench, "place and read the menu cursor on flat"): the cursor moves to a given position over Mods Config's window, and clicks
-  there press its buttons, rows and switches. A drag that moves the window is not tried yet.
+  there press its buttons, rows and switches. A drag from the window's title bar or padding (the Python client's `Mouse.drag`)
+  moved it, and Mods Config wrote its new place (2026-12-09).
 - Later: a gamepad button press and a stick deflection navigate a menu; Mods Config's `sOpenMenuPad` opens it.
 - Done 2026-12-09 (devbench, typed text): typed text reaches a focused Mods Config text field (its search) and the
   console. `device='keyboard' action='type'` posts `WM_CHAR` to the game's window, and every key's down and up go
@@ -87,7 +88,8 @@ flat 1.11.240:
   `GetKeyState`). On VR the search field took it too; the VR console got the characters in the queue but ran
   nothing, under VRto3D, which upsets the console (not pursued).
 - Owner leases, expiry and load-time release work; the pure part is unit-tested in core.
-- `capabilities` reports each device on flat; schema, bridge fallback, Python client helpers, FALLOUT4.md updated.
+- Done 2026-12-09: `capabilities` reports each device on flat; schema, bridge fallback, FALLOUT4.md updated; the Python
+  client's `Keyboard` and `Mouse` (devbench, "keyboard and mouse helpers"), run on flat 1.11.240.
 
 ## Gamepad (later)
 

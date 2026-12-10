@@ -17,6 +17,7 @@ from devbench.client import Devbench, DevbenchError, ModTool, find_port
 from devbench.console import console, console_number
 from devbench.events import Events
 from devbench.files import Backup, delete_file, list_files, read_bytes, read_text, write_bytes, write_text
+from devbench.keyboard import Keyboard, Mouse
 from devbench.log import LogMark
 from devbench.menus import close_dialogs, close_menus, message_box_text, open_menus
 from devbench.node_frames import NodeFrame, NodeFrames, Transform, parse_node_frames
@@ -35,8 +36,10 @@ __all__ = [
     "DevbenchError",
     "Events",
     "Hands",
+    "Keyboard",
     "LogMark",
     "ModTool",
+    "Mouse",
     "NodeFrame",
     "NodeFrames",
     "RequirementError",

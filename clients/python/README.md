@@ -181,6 +181,39 @@ set_handedness(bench, was, owner="mymod-e2e")  # under that owner's pose hold, w
 devbench checks the swap under the pose hold of `owner` when it runs one, else under a short hold of its own. Another
 sequence holding the devices (409) or a game that did not follow (504, the old value put back) raise `DevbenchError`.
 
+Press keys, type text and use the mouse through devbench's `input` tool. Keys and mouse buttons go into the game's own
+input queue, so the window's focus does not matter:
+
+```python
+from devbench import Keyboard, Mouse
+
+with Keyboard(bench, "mymod-e2e") as keyboard:  # the owner of its holds; exit releases them, also on a failure
+    keyboard.ready()  # the keyboard capability: False on a game without it
+    keyboard.tap("insert")  # a key name of keyboard.keys(), or a DirectInput scan code
+    keyboard.hold("W", 1000)  # held 1 s, repeated every frame as a held key is
+    keyboard.chord(["leftControl", "S"])  # pressed in order, released in reverse
+    keyboard.down("leftShift", max_hold_ms=3000)  # until up, release_all or the lease runs out
+    keyboard.up("leftShift")
+    keyboard.type("Frik")  # into the focused text field
+    keyboard.sequence([{"action": "tap", "key": "down"}, {"action": "wait", "durationMs": 200}])
+
+with Mouse(bench, "mymod-e2e") as mouse:  # Fallout 4
+    mouse.move(1200, 600)  # the menu cursor, in its pixels from the screen's top left; returns the cursor
+    mouse.click()  # left; "right" or "middle"
+    mouse.click_at(1200, 600)
+    mouse.drag((1200, 600), (1400, 700))  # down, moved over several frames, up (also when a move fails)
+    mouse.cursor()  # { x, y, min, max, registeredCursors }; max is the game's screen size in cursor pixels
+```
+
+Every call returns once devbench has queued it, `tap`, `hold`, `chord`, `click` and `sequence` once their keys are
+released; the game sees them on its next frame, so wait on the state they change. A sequence that does not release
+every key it presses is refused whole. A key another owner holds raises `DevbenchError` (409).
+
+On Fallout 4 a text field reads the game's window: `type` posts its text there as typed characters, and a key's press
+and release go there too, so a field gets Backspace, Enter and the arrows and a tapped letter types it. A held modifier
+does not make a chord in an ImGui field (use `type` for capitals), and a character outside the system's code page
+arrives as `?`.
+
 Put Fallout 4 (or VR) in a test cell, so nothing a run does reaches a save:
 
 ```python
