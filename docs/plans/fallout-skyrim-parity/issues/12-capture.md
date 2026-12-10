@@ -33,7 +33,7 @@ Python client can compare images itself.
    monitor, often cropped and distorted).
 3. **Native fallback**: the game's own screenshot key (`bAllowScreenShot` in the INI, PrintScreen) writes to the
    game folder. Is there a callable function (Skyrim's `MenuControls::QueueScreenshot`)? Not mapped in
-   CommonLibF4VR; would need RE. Lowest value.
+   FO4-CommonLib; would need RE. Lowest value.
 
 ## Open questions (why needs-info)
 

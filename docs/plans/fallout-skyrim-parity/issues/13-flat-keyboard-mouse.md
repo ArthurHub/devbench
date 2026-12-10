@@ -9,9 +9,9 @@ Fallout's `input` only drives VR (`device='vrTrackedSet'`, at the OpenVR boundar
 key: open the Pip-Boy (Tab), a mod's hotkey, menu navigation, or fire (mouse left). The console covers some of it,
 not hotkeys or menu input.
 
-The first user is F4VR-Mods-Config's flat e2e tests (`tests/e2e/test_flat.py`), which need to press real keys, move
-the cursor and use a gamepad the way `test_controllers.py` drives VR's controllers. Its flat menu (F4VR-CommonFramework,
-`external/F4VR-CommonFramework`; read `src/core/imgui/README.md`, "Input on flat" and "A window on flat") reads input
+The first user is FO4-Mods-Config's flat e2e tests (`tests/e2e/test_flat.py`), which need to press real keys, move
+the cursor and use a gamepad the way `test_controllers.py` drives VR's controllers. Its flat menu (FO4-CommonFramework,
+`external/FO4-CommonFramework`; read `src/core/imgui/README.md`, "Input on flat" and "A window on flat") reads input
 from three places, so devbench must drive all three:
 
 | What                                                                                                                | Read from                                                                                                                            | devbench must                                 |
@@ -45,7 +45,7 @@ sticks, one-shot moves and text); their shape is decided when they are built, in
 
 ## Where to inject (resolved 2026-12-09)
 
-Fallout 4 has a `BSInputEventQueue` too, now in CommonLibF4VR (`RE/Bethesda/BSInputEventQueue.h`, commit `505e842`):
+Fallout 4 has a `BSInputEventQueue` too, now in FO4-CommonLib (`RE/Bethesda/BSInputEventQueue.h`, commit `505e842`):
 `GetSingleton`, `AddButtonEvent`, `AddCharEvent`, `AddMouseMoveEvent`, `AddCursorMoveEvent`, `AddThumbstickEvent`,
 with IDs for 1.10.163, 1.10.984 and 1.11.x and checked VR offsets. Found in the binaries, then run in game on
 flat 1.11.240:

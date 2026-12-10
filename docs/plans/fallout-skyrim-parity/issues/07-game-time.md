@@ -15,7 +15,7 @@ what it exposes for changing the game clock or the game speed (time skip, timesc
 - **It has the engine code but no read-only answer**: add one there, as its own tool action or an `inspect` kind
   registered through the C-ABI (`RegisterToolExtension`), so devbench keeps no second copy.
 - **A general devbench tool is the better home** (useful without the mod installed): move the engine code into
-  devbench, and any per-runtime layout or ID into CommonLibF4VR, and have the mod call devbench or the library.
+  devbench, and any per-runtime layout or ID into FO4-CommonLib, and have the mod call devbench or the library.
 
 The contract, engine path and checks below still hold for whichever side implements it.
 

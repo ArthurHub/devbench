@@ -11,7 +11,7 @@ from devbench.client import Devbench
 # the most lines one log tool call returns
 _TAIL_MAX = 5000
 
-# an error or critical line in either log format in use: the mods' "<time> error <msg>" (F4VR-CommonFramework) and
+# an error or critical line in either log format in use: the mods' "<time> error <msg>" (FO4-CommonFramework) and
 # devbench's own "[12:00:00.000] [E] <msg>"
 ERROR_PATTERN = re.compile(r"^\S+ (error|critical) |^\[[^\]]*\] \[[EC]\] ")
 

@@ -23,14 +23,14 @@ from `_root` or `_global`; numbers index arrays. `set` and `call` have no safety
 
 - `RE::UI::GetSingleton()->GetMenu(name)` → `IMenu`; `IMenu::uiMovie` (`Scaleform::Ptr<Scaleform::GFx::Movie>`,
   `+0x40`) and `menuObj` (`+0x20`) in `RE/Bethesda/IMenu.h`. Scaleform types under
-  `extern/CommonLibF4VR/CommonLibF4/include/RE/Scaleform/` (`GFx`, `Kernel`, `Render`): `GFx::Value` with
+  `extern/FO4-CommonLib/CommonLibF4/include/RE/Scaleform/` (`GFx`, `Kernel`, `Render`): `GFx::Value` with
   `GetMember`, `SetMember`, `Invoke`, `GetElement`, `VisitMembers`, `GetType` (check each exists with the
   signatures `Gfx.cpp` uses; CommonLibSSE and CommonLibF4 name some differently, e.g. `GFxValue` vs
   `Scaleform::GFx::Value`).
 - **IMenu's layout on VR**: `IMenu` is not runtime-switched in the library. The `menu` tool already found
   `MessageBoxMenu`'s fields at different offsets on VR (`+0xF8`, not `+0xE8`), so `uiMovie` at `+0x40` must be
   checked on VR before use: validate the pointer (a `GFx::Movie` vtable by RTTI, as `core/gfx/Validate.h` does)
-  and refuse with a diagnostic otherwise. If it differs, add a runtime-switched accessor to CommonLibF4VR.
+  and refuse with a diagnostic otherwise. If it differs, add a runtime-switched accessor to FO4-CommonLib.
 
 ## Open questions (why needs-info)
 

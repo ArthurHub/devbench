@@ -15,7 +15,7 @@ what it exposes for changing difficulty (and reading it back): its registered to
 - **It has the engine code but no read-only answer**: add one there, as its own tool action or an `inspect` kind
   registered through the C-ABI (`RegisterToolExtension`), so devbench keeps no second copy.
 - **A general devbench tool is the better home** (useful without the mod installed): move the engine code into
-  devbench, and any per-runtime layout or ID into CommonLibF4VR, and have the mod call devbench or the library.
+  devbench, and any per-runtime layout or ID into FO4-CommonLib, and have the mod call devbench or the library.
 
 The contract, engine path and checks below still hold for whichever side implements it.
 
@@ -36,9 +36,9 @@ player as the settings menu does and returns the same read back. Skyrim: `Tools.
   `force=false, updateHardcoreSettings=true`; do the same.
 - Levels (`RE/Bethesda/GamePlayFormulas.h`): 0 Very Easy, 1 Easy, 2 Normal, 3 Hard, 4 Very Hard, 5 Survival,
   6 True Survival. Names: `veryEasy`, `easy`, `normal`, `hard`, `veryHard`, `survival` (accept spaces and case).
-- Read: CommonLibF4VR maps no getter or member for the current level. Find it: the `PlayerCharacter` field the
+- Read: FO4-CommonLib maps no getter or member for the current level. Find it: the `PlayerCharacter` field the
   setter writes (disassemble `SetDifficultyLevel` on flat and VR; `PlayerCharacter` is VR-laid-out in the cross
-  build, so add a `RelocateMember` accessor in CommonLibF4VR, not a member read), or the "Game Difficulty" misc
+  build, so add a `RelocateMember` accessor in FO4-CommonLib, not a member read), or the "Game Difficulty" misc
   stat the setter also sets. Add the accessor in the library with each runtime's offset, tested.
 
 ## Fallout differences
@@ -52,5 +52,5 @@ player as the settings menu does and returns the same read back. Skyrim: `Tools.
 ## Done when
 
 - `setDifficulty veryEasy` then `getDifficulty` reads it back, the pause menu's settings show it, on AE and VR.
-- The getter accessor is in CommonLibF4VR with flat and VR offsets (cross, VR-only, flat-only builds).
+- The getter accessor is in FO4-CommonLib with flat and VR offsets (cross, VR-only, flat-only builds).
 - Schema, fallback, FALLOUT4.md updated.

@@ -34,9 +34,9 @@ with the Skyrim build. See [MULTIGAME.md](MULTIGAME.md) for how the two fit toge
 > armor live the same day, and drew and sheathed the weapon (a gun and bare fists) live on
 > 2026-11-11. `quit` quit FO4VR from the main menu and from in game on 2026-11-16 (the
 > process gone 15 s and 3 s after the call); the queued `qqq` quit it from in game the same day.
-> On CommonLibF4VR (2026-12-05) every tool but `quit` and `input`'s `pose`/`press` ran again
+> On FO4-CommonLib (2026-12-05) every tool but `quit` and `input`'s `pose`/`press` ran again
 > on 1.2.72 with no regression, `measure`, `log` and `files` among them. The drain's VR site
-> has come from CommonLibF4VR's `VRHookSites` since (the same call), checked live the same day.
+> has come from FO4-CommonLib's `VRHookSites` since (the same call), checked live the same day.
 
 ## Install
 
@@ -84,13 +84,13 @@ build directory, so switching presets does not require clearing the cache.
 
 ```powershell
 git clone --recursive <your fork>
-$env:CommonLibF4Path = "C:\path\to\CommonLibF4VR"   # or leave it; extern/CommonLibF4VR is a submodule
+$env:CommonLibF4Path = "C:\path\to\FO4-CommonLib"   # or leave it; extern/FO4-CommonLib is a submodule
 # Choose fallout4-vs2022 or fallout4-vs2026 for both commands.
 cmake --preset fallout4-vs2026
 cmake --build --preset fallout4-vs2026 --target devbench
 ```
 
-Needs [CommonLibF4VR](https://github.com/ArthurHub/CommonLibF4VR), built for every runtime at
+Needs [FO4-CommonLib](https://github.com/ArthurHub/FO4-CommonLib), built for every runtime at
 once (its cross build, `FALLOUT_CROSS_VR`). Only the types it switches at runtime have the
 right layout on both flat and VR; the rest keep one game's layout. `vcpkg` supplies the rest.
 
@@ -374,7 +374,7 @@ irm "http://127.0.0.1:8930/api/events?since=0"   # ... lifecycle preLoadGame, th
   the console drops a `load` of a name it cannot find without printing anything; that is why
   `load` checks the name first and answers 404. The engine finds INI keys with case ignored,
   and a key keeps the case of the INI line that made it (`SLocalSavePath`), so
-  CommonLibF4VR's `INISettingCollection::GetSetting` ignores case too.
+  FO4-CommonLib's `INISettingCollection::GetSetting` ignores case too.
 - **Load and save are queued** exactly as if typed in the console, so they never run inside a
   devbench task (see `console`). Each answers at once; `lifecycle` events say when it is done:
   `preLoadGame` / `postLoadGame` for a load, `saveGame` for a save, readable over REST at
@@ -444,7 +444,7 @@ Two layout facts it is built around, worth not rediscovering:
 
 - **`PlayerCharacter` has one game's layout in a build for both.** `firstPerson3D` is
   `+0xB78` on flat and `+0xFE8` on VR (VR inserts 0x470 bytes of player state ahead of it),
-  and the VR node table at `+0x6E0` does not exist on flat at all; CommonLibF4VR's build for
+  and the VR node table at `+0x6E0` does not exist on flat at all; FO4-CommonLib's build for
   both lays the class out as VR, so `player->firstPerson3D` reads the wrong field on flat.
   The entry points go through its runtime-switched `GetFirstPerson3D()` and `GetVRNodes()`
   (null on flat), the node slots by `RE::VRPlayerNodes`' member offsets, and every entry
@@ -762,7 +762,7 @@ constraints and `registeredCursors` (the menus showing it). A real mouse sends r
 so it moves the cursor on from wherever `move` left it, and the next `move` puts it back:
 the two only fight while both move at once, focused or not.
 
-The keys go into the game's `BSInputEventQueue` (CommonLibF4VR) from devbench's main-thread
+The keys go into the game's `BSInputEventQueue` (FO4-CommonLib) from devbench's main-thread
 drain, not through Windows, so window focus does not matter. The queue is not reset per
 frame as Skyrim's is: each input receiver (`MenuControls`, `PlayerControls`, `PlayerCamera`,
 `MenuCursor`) is handed the events newer than the last one it handled, so an event queued
@@ -868,7 +868,7 @@ F4VRControlsConfig in the reference library) returns, through vtable slot 2, the
 `+0x90` of the caster held at `[base+0x5AC72B0]` while the byte at `+0xD0` is set; the record
 starts with the `ObjectRefHandle`. Slot 2 (`0x9D5780`) was disassembled on 1.2.72 and is
 checked before every read, so another runtime fails with a diagnostic. devbench reads all of it
-through CommonLibF4VR's `RE::VRViewCaster`. The ray runs along the
+through FO4-CommonLib's `RE::VRViewCaster`. The ray runs along the
 wand node's local +Y, which is the second **row** of its world rotation; the second column is
 the same direction mirrored across world Y.
 
@@ -900,7 +900,7 @@ irm $p -Method Post -ContentType application/json -Body '{"action":"drawWeapon",
   `wantToDraw`, `drawing`, `drawn`, `wantToSheathe` or `sheathing`. `drawn` is `weaponState`
   at `drawn` or later, what `GetWeaponMagicDrawn()` means, so it is true for drawn fists.
   `equipped` is the weapon in hand as `{ name, formId }`, or `null` for none (fists):
-  `Actor::GetCurrentWeapon` at equip index 0, through CommonLibF4VR on every runtime.
+  `Actor::GetCurrentWeapon` at equip index 0, through FO4-CommonLib on every runtime.
 - **`drawWeapon` / `sheatheWeapon`** call `Actor::DrawWeaponMagicHands(bool)`, the engine's
   own draw / sheathe (vtable slot `0xC9`; the player's is `0xF78D10` on 1.2.72, the call
   F4VRControlsConfig and ROCK use). It plays `ActionDraw` / `ActionSheath` and, when the graph
@@ -919,10 +919,10 @@ irm $p -Method Post -ContentType application/json -Body '{"action":"drawWeapon",
 Two VR layouts differ from flat's, both read from the 1.2.72 binary:
 
 - the weapon state is `(dword at ActorState+0x0C >> 2) & 7`, one bit above flat's `0C:01`
-  (`0xF78D10` tests it that way). CommonLibF4VR's build for both lays the bit-field out as
+  (`0xF78D10` tests it that way). FO4-CommonLib's build for both lays the bit-field out as
   flat, so `weapon` reads it through the runtime-switched `ActorState::GetWeaponState()`;
 - `MiddleHighProcessData::equippedItems` is at `+0x290`, not `+0x288` (`0xE80240`). `equipped`
-  does not read the array: it calls `Actor::GetCurrentWeapon` through CommonLibF4VR.
+  does not read the array: it calls `Actor::GetCurrentWeapon` through FO4-CommonLib.
 
 Checked live on FO4VR 1.2.72 (2026-11-11), on a character with no weapon and then a 10mm
 added from the console:
@@ -957,14 +957,14 @@ Flat 1.11.240 is the same (2026-12-05): through `AddTask`, 20 tasks ran on three
 threads.
 
 So devbench keeps its own queue and drains it after a call `Main::OnIdle` makes once a
-frame on the main thread, the site CommonLibF4VR names for each runtime:
+frame on the main thread, the site FO4-CommonLib names for each runtime:
 
 - **VR 1.2.72:** `Main::Swap` (`VRHookSites::MainUpdateSwap`, +0xD844BC). That is thread 0,
   between frames, after the frame has been drawn and submitted. Checked live: every task
   on thread 0 at the main menu and in game.
 - **Flat 1.10.163, 1.10.984, 1.11.240:** `BGSDynamicPersistenceManager::DemoteQueuedActors`
   (`FlatHookSites::MainUpdateFrameTick`), before the frame is drawn, in menus and while
-  paused, behind the game-data-loaded gate. F4VR-CommonFramework's flat frame tick hooks
+  paused, behind the game-data-loaded gate. FO4-CommonFramework's flat frame tick hooks
   the same call; both chain onto a hook already there.
 
 The call is checked before it is patched. On another runtime, or if the bytes are not a
@@ -1061,7 +1061,7 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
     apart from a blind instrument.
   - **`MessageBoxMenu::currentMessage` moves by runtime: `+0xE8` on 1.10.x, `+0xF0` on
     1.11.x, `+0xF8` on VR** (VR: a 0x10 base-class shift; 1.11.x: a byte at `+0xE8` and a
-    dword at `+0xF8` around it, read off each exe's constructor). CommonLibF4VR's
+    dword at `+0xF8` around it, read off each exe's constructor). FO4-CommonLib's
     `MessageBoxMenu::GetCurrentMessage()` gives it on every runtime. `MessageBoxData`'s
     _own_ layout is byte-identical on all of them — `headerText` `+0x18`, `bodyText`
     `+0x28`, `buttonText` `+0x38` (a `BSTArray`: `capacity` at `+0x08`, **`size` at
@@ -1077,7 +1077,7 @@ is on a worker thread in game, so devbench offers its queue through the C-ABI. S
     `callback: false`, and the engine then shows the next queued box. Live on flat
     1.11.240 (2026-12-09): `describe` read `+0xF0`, `accept` answered SKK Fast Start's
     new-game box through its callback and two `Debug.MessageBox` boxes without one.
-- **`game::CurrentFrame()`** reads `BSGraphics::State::frameCount` through CommonLibF4VR's
+- **`game::CurrentFrame()`** reads `BSGraphics::State::frameCount` through FO4-CommonLib's
   `RelocationID(600795, 2704621)` on every runtime; the VR address library maps 600795 to
   the offset first measured by hand (0x65A2AB0). It is plausibility-gated and returns `-1`
   rather than a wrong number; `-1` costs `inspect kind='health'` its hung-vs-busy

@@ -17,7 +17,7 @@
 // 0x10 + 0x0A58 + 0x10 == 0xA78 exactly. Two derivations from unrelated evidence
 // agreeing on the same byte is the strongest signal available without a PDB.
 //
-// The renderer is CommonLibF4VR's RendererData singleton, RelocationID(1235449, 2704429)
+// The renderer is FO4-CommonLib's RendererData singleton, RelocationID(1235449, 2704429)
 // (a RendererData**): old-gen and next-gen IDs (1.11.x takes next-gen's), and VR's address
 // library maps 1235449 too (0x60F3CE8 on 1.2.72).
 //

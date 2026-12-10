@@ -18,7 +18,7 @@ from devbench.client import Devbench, DevbenchError
 Handedness = Literal["left", "right"]
 HANDEDNESS: tuple[Handedness, ...] = get_args(Handedness)
 
-# F4VR-CommonFramework's gesture thresholds, not devbench's: a tap is released within 0.3 s, a long press held over
+# FO4-CommonFramework's gesture thresholds, not devbench's: a tap is released within 0.3 s, a long press held over
 # 0.6 s
 TAP_MS = 100
 LONG_PRESS_MS = 1000

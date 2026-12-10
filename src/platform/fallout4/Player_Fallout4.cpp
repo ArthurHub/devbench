@@ -20,7 +20,7 @@
 // say whether they are in one, so a test can set up power armor without a headset.
 //
 // The state is the engine's own answer, PowerArmor::ActorInPowerArmor (REL::ID 1176757;
-// the VR address library maps it to 0x9BF5D0, the RVA F4VR-CommonFramework calls too:
+// the VR address library maps it to 0x9BF5D0, the RVA FO4-CommonFramework calls too:
 // Modding-Reference F4VR/Analysis/gold/F4VR-CommonFramework_RE_REFERENCE.md, Power Armor).
 // The switch is the console's `player.cf "Actor.SwitchToPowerArmor" <frame>` / `none`,
 // the path Immersive Flashlight's release check drives on FO4VR. Activating a frame from
@@ -294,7 +294,7 @@ namespace dvb
 		// tool's tracked-set contract as the owner kInputOwner and release it when done.
 		//
 		// The aim is checked, not assumed: the primary wand's ViewCaster keeps the reference its
-		// activation ray is on (CommonLibF4VR's RE::VRViewCaster, which says where each piece
+		// activation ray is on (FO4-CommonLib's RE::VRViewCaster, which says where each piece
 		// was read). Measured live (2026-11-10): the pick turned non-zero once the right wand
 		// pointed at a frame, and one A tap then took the player in.
 
@@ -726,12 +726,12 @@ namespace dvb
 		// drawing / sheathing in the same call; the animation then ends it at drawn / sheathed.
 		// With no weapon equipped the same call sheathes drawn fists.
 		//
-		// The state is ActorState's weapon state, through CommonLibF4VR's GetWeaponState(): FO4VR
+		// The state is ActorState's weapon state, through FO4-CommonLib's GetWeaponState(): FO4VR
 		// keeps it one bit higher than flat (0xF78D10 reads (dword at ActorState+0x0C >> 2) & 7),
 		// and the build for both lays the bit-field out as flat.
 		//
 		// The equipped weapon is Actor::GetCurrentWeapon's object at equip index 0, what Papyrus's
-		// Actor.GetEquippedWeapon answers and F4VR-CommonFramework reads. VR's
+		// Actor.GetEquippedWeapon answers and FO4-CommonFramework reads. VR's
 		// MiddleHighProcessData keeps equippedItems at +0x290, not flat's +0x288, so the array is
 		// not read here.
 

@@ -17,7 +17,7 @@ their load index (0x00..0xFD), light plugins (ESL / ESL-flagged) with their ligh
 ## Fallout engine path
 
 - `RE::TESDataHandler::GetSingleton()->GetCompiledFileCollection()` returns `TESFileCollection { files, smallFiles }`
-  (`extern/CommonLibF4VR/CommonLibF4/include/RE/Bethesda/TESDataHandler.h`). Flat reads it at `+0xFC0`; VR has no
+  (`extern/FO4-CommonLib/CommonLibF4/include/RE/Bethesda/TESDataHandler.h`). Flat reads it at `+0xFC0`; VR has no
   light plugins natively, and the library returns `VRcompiledFileCollection`, which FalloutVRESL fills or which
   `GetSingleton(true)` builds the first time (read that function before relying on it; it may need
   `GetSingleton(true)` to have run once).

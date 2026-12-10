@@ -20,7 +20,7 @@ is in the background with it off; add those to Fallout's `inspect state` too (sa
 ## Fallout engine path
 
 - `RE::GetINISetting("bAlwaysActive:General")` → `GetBinary()` / `SetBinary()`. The INI lookup ignores case since
-  CommonLibF4VR `004422a`.
+  FO4-CommonLib `004422a`.
 - `windowFocused`: the game window is the foreground window (`GetForegroundWindow()` against the game's main
   window, from `RE::BSGraphics` renderer data or `FindWindow` by the process; check what Skyrim uses and reuse
   the approach, in a Fallout host seam if it needs engine data).

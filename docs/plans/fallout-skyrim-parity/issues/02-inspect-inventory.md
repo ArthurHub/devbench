@@ -15,7 +15,7 @@ what it exposes for listing an actor's or a container's items (it likely adds an
 - **It has the engine code but no read-only answer**: add one there, as its own tool action or an `inspect` kind
   registered through the C-ABI (`RegisterToolExtension`), so devbench keeps no second copy.
 - **A general devbench tool is the better home** (useful without the mod installed): move the engine code into
-  devbench, and any per-runtime layout or ID into CommonLibF4VR, and have the mod call devbench or the library.
+  devbench, and any per-runtime layout or ID into FO4-CommonLib, and have the mod call devbench or the library.
 
 The contract, engine path and checks below still hold for whichever side implements it.
 
@@ -38,13 +38,13 @@ entries of that type, e.g. `Weapon`), `limit` (default 100). Skyrim: `src/platfo
   `BGSInventoryList::data` is a `BSTArray<BGSInventoryItem>`; each item has `object` (`TESBoundObject*`) and a
   chain of `Stack`s (`stackData`, `nextStack`), each with `count` and `IsEquipped()`.
 - `ForEachStack` **does not lock**: take `inventoryList->rwLock` for reading around the walk (check the lock type's
-  API in CommonLibF4VR, `BSReadLockGuard` or similar).
+  API in FO4-CommonLib, `BSReadLockGuard` or similar).
 - A container that was never opened may have no `inventoryList` yet (the engine builds it from `TESContainer` on
   first access). Report the base container's items then, or answer with `built: false`; do not call
   `BuildFromContainer` (it changes game state).
 - Value and weight: `TESValueForm` / `TESWeightForm` on the object (check which accessors exist); weapons and armor
   with object mods (OMODs) carry an instance's own value in the stack's extra data; report the base value and say
-  so in the description, or read the instance value if CommonLibF4VR maps it.
+  so in the description, or read the instance value if FO4-CommonLib maps it.
 
 ## Fallout differences
 

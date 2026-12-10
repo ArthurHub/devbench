@@ -31,7 +31,7 @@
 //
 // The danger is concentrated in the ENTRY POINTS, not in the walk. VR inserts 0x470
 // bytes of player state ahead of firstPerson3D (+0xB78 flat, +0xFE8 VR) and carries a
-// node table at +0x6E0 that flat does not have at all, and CommonLibF4VR's build for
+// node table at +0x6E0 that flat does not have at all, and FO4-CommonLib's build for
 // both lays PlayerCharacter out as VR. The entry points go through its runtime-switched
 // accessors (GetFirstPerson3D, GetVRNodes). A field read through the wrong layout still
 // compiles cleanly and returns a plausible qword — the same species as the
@@ -64,7 +64,7 @@ namespace dvb
 			std::uint32_t offset;  // into RE::VRPlayerNodes
 		};
 
-		// RE::VRPlayerNodes by CommonLibF4VR's member names: the 40 ref-counted slots
+		// RE::VRPlayerNodes by FO4-CommonLib's member names: the 40 ref-counted slots
 		// (PlayerCharacter+0x6E0..0x818 on VR), plus the lockpick parent after them. VR only.
 		// The two unknown slots are listed too: "always null so far" is exactly the kind of
 		// claim a live bench should be able to re-check.

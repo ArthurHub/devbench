@@ -70,7 +70,7 @@ namespace dvb::game
 	// devbench takes no per-frame hook by design; this number is what lets
 	// `GET /api/health` tell "main thread busy" from "main thread hung" without one.
 	//
-	// The state block is CommonLibF4VR's BSGraphics::State singleton, RelocationID(600795,
+	// The state block is FO4-CommonLib's BSGraphics::State singleton, RelocationID(600795,
 	// 2704621): old-gen and next-gen IDs (1.11.x takes next-gen's), and VR's address
 	// library maps 600795 too (0x65A2AB0 on 1.2.72, the offset measured in the FO4VR scope
 	// investigation). The value is plausibility-gated below rather than trusted outright.

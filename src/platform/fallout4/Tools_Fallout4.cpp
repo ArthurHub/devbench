@@ -116,7 +116,7 @@ namespace dvb
 			return found;
 		}
 
-		// MessageBoxMenu::currentMessage, read where CommonLibF4VR's GetCurrentMessage()
+		// MessageBoxMenu::currentMessage, read where FO4-CommonLib's GetCurrentMessage()
 		// puts it on the running game (1.10.x +0xE8, 1.11.x +0xF0, VR +0xF8), while
 		// MessageBoxData's OWN layout is byte-for-byte the same on all of them. The
 		// pointer is still identified, not assumed: a vtable AND a bodyText that reads
@@ -463,7 +463,7 @@ namespace dvb
 		}
 
 		// The console's selected reference (prid, or a click), which a command without an
-		// explicit `ref.` runs against: CommonLibF4VR's RelocationID(170742, 2701395), which
+		// explicit `ref.` runs against: FO4-CommonLib's RelocationID(170742, 2701395), which
 		// the VR address library maps too (0x5B3CC50).
 		RE::NiPointer<RE::TESObjectREFR> ConsolePickRef()
 		{
@@ -699,7 +699,7 @@ namespace dvb
 
 			if (action == "describe") {
 				// Read the active MessageBoxMenu's data: its currentMessage through
-				// CommonLibF4VR's runtime-switched GetCurrentMessage(), and the data itself
+				// FO4-CommonLib's runtime-switched GetCurrentMessage(), and the data itself
 				// through guarded reads. See the block comment on the read helpers above:
 				// the naive version crashed.
 				const bool raw = a_args.value("raw", false);
@@ -725,7 +725,7 @@ namespace dvb
 							"MessageBoxData -- vtable plus a bodyText that is actually text. Nothing was "
 							"dereferenced. `menuBytes` is the menu object's memory: find the slot pointing at an "
 							"object whose +0x28 holds the dialog text, and fix MessageBoxMenu::GetCurrentMessage() "
-							"in CommonLibF4VR for this runtime.",
+							"in FO4-CommonLib for this runtime.",
 							msgOffset);
 						out["menuBytes"] = HexDump(menuVA, 0x140);
 						return out;

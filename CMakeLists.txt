@@ -30,12 +30,12 @@ set_from_environment(Fallout4Path)
 if(NOT DEFINED CommonLibF4Path OR "${CommonLibF4Path}" STREQUAL "")
 	find_path(CommonLibF4Path
 		CommonLibF4/include/REL/Relocation.h
-		PATHS extern/CommonLibF4VR external/CommonLibF4VR)
+		PATHS extern/FO4-CommonLib external/FO4-CommonLib)
 endif()
 if(NOT CommonLibF4Path OR "${CommonLibF4Path}" STREQUAL "CommonLibF4Path-NOTFOUND")
 	message(FATAL_ERROR
-		"CommonLibF4VR not found. Set the CommonLibF4Path environment variable, or init the extern/CommonLibF4VR submodule "
-		"(https://github.com/ArthurHub/CommonLibF4VR).")
+		"FO4-CommonLib not found. Set the CommonLibF4Path environment variable, or init the extern/FO4-CommonLib submodule "
+		"(https://github.com/ArthurHub/FO4-CommonLib).")
 endif()
 
 if(PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
@@ -61,7 +61,7 @@ configure_file(
 )
 
 # ---- Dependencies ----
-# One DLL for every Fallout runtime: CommonLibF4VR's cross build (FALLOUT_CROSS_VR), old-gen
+# One DLL for every Fallout runtime: FO4-CommonLib's cross build (FALLOUT_CROSS_VR), old-gen
 # 1.10.163, next-gen 1.10.984, 1.11.x and VR 1.2.72 at once. Only the types it switches at
 # runtime (GetRuntimeData, RelocateMember) have the right layout on both flat and VR; the rest
 # keep one game's layout, so devbench reads a VR-only or flat-only field through those.

@@ -15,7 +15,7 @@ what it exposes for reading active effects (it likely applies or removes effects
 - **It has the engine code but no read-only answer**: add one there, as its own tool action or an `inspect` kind
   registered through the C-ABI (`RegisterToolExtension`), so devbench keeps no second copy.
 - **A general devbench tool is the better home** (useful without the mod installed): move the engine code into
-  devbench, and any per-runtime layout or ID into CommonLibF4VR, and have the mod call devbench or the library.
+  devbench, and any per-runtime layout or ID into FO4-CommonLib, and have the mod call devbench or the library.
 
 The contract, engine path and checks below still hold for whichever side implements it.
 
@@ -39,7 +39,7 @@ default the player). Skyrim: `src/platform/skyrim/Tools.cpp`, `kind == "effects"
   effect is the `EffectSetting`), `elapsedSeconds`, `duration`, `magnitude`, `flags` (`kInactive`, `kDispelled`).
 - **The library's offsets look wrong**: `displacementSpell` is commented `+0x70` and `elapsedSeconds` `+0x74`,
   which cannot both hold for an 8-byte pointer. Check the real layout first (read one effect with `memory` on flat
-  and VR, compare with a known chem's magnitude and duration), fix `ActiveEffect.h` in CommonLibF4VR with a
+  and VR, compare with a known chem's magnitude and duration), fix `ActiveEffect.h` in FO4-CommonLib with a
   `static_assert`, and only then read the fields.
 - Thread: the list is mutated on the main thread; read inside `RunAndWait`. Respect `iterating` if the engine is
   mid-walk (skip or retry once).
@@ -53,5 +53,5 @@ default the player). Skyrim: `src/platform/skyrim/Tools.cpp`, `kind == "effects"
 
 - After `player.additem` + `player.equipitem` of a chem (e.g. Buffout), its effects appear with a duration that
   counts down across two reads; after expiry they are gone. On AE and VR.
-- `ActiveEffect.h` fixed and asserted in CommonLibF4VR if it was wrong, building in cross, VR-only and flat-only.
+- `ActiveEffect.h` fixed and asserted in FO4-CommonLib if it was wrong, building in cross, VR-only and flat-only.
 - Schema, fallback, FALLOUT4.md updated.

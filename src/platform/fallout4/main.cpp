@@ -39,7 +39,7 @@ extern "C" __declspec(dllexport) const void* DevBench_GetMainThreadApi()
 // devbench, Fallout 4 / Fallout 4 VR entry point.
 //
 // One DLL serves every runtime (old-gen 1.10.163, next-gen 1.10.984, 1.11.x, VR 1.2.72):
-// CommonLibF4VR's cross build resolves per-runtime addresses at load, as CommonLibSSE-NG
+// FO4-CommonLib's cross build resolves per-runtime addresses at load, as CommonLibSSE-NG
 // does for Skyrim SE/AE/VR, so there is no separate VR build to keep in step.
 
 namespace
@@ -324,7 +324,7 @@ namespace
 
 		// VR input hooks. OpenVR comes up between kPostPostLoad and kGameDataReady, so
 		// both messages find it. Installing here puts devbench on the OpenVR slots before
-		// F4VR-CommonFramework mods, which patch the controller-state slots on the first
+		// FO4-CommonFramework mods, which patch the controller-state slots on the first
 		// frame after kGameLoaded, so their hooks see injected input as they see real input.
 		if (g_server && (a_msg->type == F4SE::MessagingInterface::kGameDataReady ||
 							a_msg->type == F4SE::MessagingInterface::kGameLoaded))

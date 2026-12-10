@@ -32,7 +32,7 @@ A new cheats and tools mod (in progress, 2026-12-05; it already registers its `c
 tool through devbench's C-ABI) covers much of this and more. Tickets 02, 03, 04, 05, 07 and 08 (inventory, quests,
 effects, refs, time, difficulty) wait for it: when it is ready, take them from there, as its own registered tools or
 `inspect` kinds through the C-ABI (`RegisterTool`, `RegisterToolExtension`), or by moving its engine code into
-devbench or CommonLibF4VR where a general devbench tool is the better home. Decide per ticket against what the mod
+devbench or FO4-CommonLib where a general devbench tool is the better home. Decide per ticket against what the mod
 exposes then; do not build a second implementation first. Tickets 01, 06, 09-13 are devbench's own (load order,
 the window, saves, the Python client, UI, capture, input) and do not wait.
 
@@ -54,7 +54,7 @@ Out of scope, decided 2026-12-05:
   the key differs; never fake a Skyrim field. Read the Skyrim schema in `bridge/src/tools-fallback.json` and the
   Skyrim handler before writing the Fallout one.
 - **No per-runtime offsets in devbench.** A field or address that differs between flat and VR goes into
-  CommonLibF4VR as a runtime-switched accessor (`REL::RelocateMember`, `GetRuntimeData()`, a `RelocationID` with
+  FO4-CommonLib as a runtime-switched accessor (`REL::RelocateMember`, `GetRuntimeData()`, a `RelocationID` with
   every runtime's ID, a VR-only `RE/Bethesda/VR*.h` type). The cross build lays `PlayerCharacter` out as VR and
   `ActorState` as flat, so a plain member read can be right on one game only. A library change must also compile
   in its VR-only and flat-only builds (scratch builds `clf4-vr`, `clf4-flat`; build the `CommonLibF4` target only,
@@ -93,7 +93,7 @@ Out of scope, decided 2026-12-05:
 - **`inspect state`'s `playerLoaded` is true at the main menu** on Fallout (the player singleton exists before any
   load), unlike Skyrim. The Python client tells the main menu from a game by `MainMenu` in the open menus. Since
   `98c0c8b` the `lifecycle` events (`postLoadGame`, `newGame`) are the reliable signal.
-- **`TES` in CommonLibF4VR maps almost nothing** (the singleton, `ToggleCollision`). Anything that walks the loaded
+- **`TES` in FO4-CommonLib maps almost nothing** (the singleton, `ToggleCollision`). Anything that walks the loaded
   grid (ticket 05) needs library work first.
 - **Fallout has no Skyrim-style magic school data on most effects**; spells, enchantments and chems all apply
   `ActiveEffect`s, so `effects` (ticket 04) is how a test sees a chem, a perk effect or a mod's buff.

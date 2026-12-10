@@ -15,7 +15,7 @@ what it exposes for reading quest stages and objectives (it likely sets stages a
 - **It has the engine code but no read-only answer**: add one there, as its own tool action or an `inspect` kind
   registered through the C-ABI (`RegisterToolExtension`), so devbench keeps no second copy.
 - **A general devbench tool is the better home** (useful without the mod installed): move the engine code into
-  devbench, and any per-runtime layout or ID into CommonLibF4VR, and have the mod call devbench or the library.
+  devbench, and any per-runtime layout or ID into FO4-CommonLib, and have the mod call devbench or the library.
 
 The contract, engine path and checks below still hold for whichever side implements it.
 
@@ -36,14 +36,14 @@ line 1748).
 - `TESDataHandler::GetFormArray<TESQuest>()`; `TESQuest` is in `RE/Bethesda/BGSStoryManagerTreeForm.h`
   (`data` is `QUEST_DATA` at `+0xF0` with `flags` and the quest type; `stages`, `objectives` at `+0x118` as
   `BSTArray<BGSQuestObjective*>`).
-- Running, completed and the current stage: check what CommonLibF4VR maps (`IsRunning`, `IsCompleted`,
+- Running, completed and the current stage: check what FO4-CommonLib maps (`IsRunning`, `IsCompleted`,
   `GetCurrentStageID`, or the `flags` bits and `currentStage`). If only flags are mapped, decode them from
   QUEST_DATA's flag enum and say so in a comment.
 - Objectives: `BGSQuestObjective` has its index, display text (`BGSLocalizedString`) and state. Fallout also keeps
   the player's live instanced objectives in `PlayerCharacter::objectives` (`BGSInstancedQuestObjective`, `+0x7D8`
   in the VR layout the cross build uses): that list is what the Pip-Boy shows, and it is the better source for
   "displayed". `PlayerCharacter` is laid out as VR in the cross build; on flat the member is elsewhere, so read it
-  through a runtime-switched accessor (add one to CommonLibF4VR if missing), never the member.
+  through a runtime-switched accessor (add one to FO4-CommonLib if missing), never the member.
 - Text: Fallout objective text can hold alias tokens (`<Alias=...>`); return it as stored and add `textRaw: true`
   rather than resolving aliases.
 

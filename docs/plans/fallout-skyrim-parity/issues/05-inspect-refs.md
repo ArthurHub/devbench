@@ -15,7 +15,7 @@ what it exposes for finding references near the player or by form (it likely tel
 - **It has the engine code but no read-only answer**: add one there, as its own tool action or an `inspect` kind
   registered through the C-ABI (`RegisterToolExtension`), so devbench keeps no second copy.
 - **A general devbench tool is the better home** (useful without the mod installed): move the engine code into
-  devbench, and any per-runtime layout or ID into CommonLibF4VR, and have the mod call devbench or the library.
+  devbench, and any per-runtime layout or ID into FO4-CommonLib, and have the mod call devbench or the library.
 
 The contract, engine path and checks below still hold for whichever side implements it.
 
@@ -40,9 +40,9 @@ console's selected reference), or neither to enumerate loaded refs with `formTyp
   by `ConsolePickRef()` in `Tools_Fallout4.cpp`); `TESForm::GetFormByID` / EditorID lookup for `formId`.
   Position `GetPosition()`, rotation `data.angle`, base `GetObjectReference()`, model via `TESModel` on the base,
   bounds from `TESBoundObject`'s `boundData`.
-- **Enumerate**: CommonLibF4VR's `TES` maps nothing to walk (singleton and `ToggleCollision` only), and Skyrim's
+- **Enumerate**: FO4-CommonLib's `TES` maps nothing to walk (singleton and `ToggleCollision` only), and Skyrim's
   `ForEachReferenceInRange` has no Fallout wrapper. Options, decide in the ticket:
-  1. Add `TES` grid access to CommonLibF4VR (`gridCells` / the loaded exterior grid and the interior cell, per
+  1. Add `TES` grid access to FO4-CommonLib (`gridCells` / the loaded exterior grid and the interior cell, per
      runtime; the VR layout of `TES` must be read off the binary, see `fallout4vr-binary-re.md`), then walk each
      loaded cell's `references` (`TESObjectCELL::references`, `BSTArray<NiPointer<TESObjectREFR>>` at `+0x70`)
      under the cell's lock (`TESForms.h` documents a lock helper near the member).

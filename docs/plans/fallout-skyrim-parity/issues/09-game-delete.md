@@ -23,7 +23,7 @@ Engine delete or file delete?
 1. **Engine delete**, as Skyrim: removes the `.fos` and the F4SE co-save (`.f4se`) as the game's own Load menu does,
    keeps `saveGameList` consistent, and fires F4SE's `kDeleteGame` (published as the `lifecycle` event
    `deleteGame` since `98c0c8b`). Needs the function's ID on OG, NG, AE and its VR address; it is not in
-   CommonLibF4VR (`BGSSaveLoad.h` maps the manager, `QueueSaveLoadTask` and members only). The entry list
+   FO4-CommonLib (`BGSSaveLoad.h` maps the manager, `QueueSaveLoadTask` and members only). The entry list
    (`saveGameList`) is only built after the Load menu opened or a `kBuildSaveGameList` task ran.
 2. **File delete** in-process: `std::filesystem::remove` of `<name>.fos` and `<name>.f4se` in the folder `list`
    uses (the MO2 virtual folder, so the profile's file goes). No IDs, works at the main menu. But the game's

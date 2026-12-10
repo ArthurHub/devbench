@@ -6,5 +6,5 @@
 	path = lib/cpp-mcp
 	url = https://github.com/hkr04/cpp-mcp.git
 [submodule "extern/CommonLibF4VR"]
-	path = extern/CommonLibF4VR
-	url = https://github.com/ArthurHub/CommonLibF4VR.git
+	path = extern/FO4-CommonLib
+	url = https://github.com/ArthurHub/FO4-CommonLib.git

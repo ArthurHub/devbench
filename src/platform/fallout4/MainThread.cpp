@@ -38,7 +38,7 @@ namespace
 
 	// devbench's own main-thread queue, drained after a call Main::OnIdle makes once a frame
 	// on the main thread: Main::Swap on VR, BGSDynamicPersistenceManager::DemoteQueuedActors
-	// on flat (CommonLibF4VR's VRHookSites::MainUpdateSwap / FlatHookSites::MainUpdateFrameTick).
+	// on flat (FO4-CommonLib's VRHookSites::MainUpdateSwap / FlatHookSites::MainUpdateFrameTick).
 	//
 	// No F4SE queue stays on the main thread, flat or VR. Flat 1.11.240, 2026-12-05: through
 	// AddTask, 20 devbench tasks ran on three worker threads. Measured 2026-10-28, FO4VR 1.2.72,
@@ -142,7 +142,7 @@ namespace dvb::platform
 		std::memcpy(&rel, code + 1, sizeof(rel));
 		const auto target = site + 5 + static_cast<std::intptr_t>(rel);
 		// A different target means another plugin hooked this call first (on flat,
-		// F4VR-CommonFramework's frame tick shares it). Chaining to it is still correct (it
+		// FO4-CommonFramework's frame tick shares it). Chaining to it is still correct (it
 		// ends in the game's callee), so say so and go on.
 		if (target != callee)
 			dvb::dlog::info("devbench: OnIdle's {} call already points at {:#x}; chaining", name, target);

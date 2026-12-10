@@ -159,7 +159,7 @@ A hand is a physical controller (`left` / `right`) or a role (`primary` / `offha
 the game's handedness when the call arrives; any other name raises `ValueError`. `pitch` and `yaw` pass through as the
 `input` tool takes them. `head_offset` (outward, forward, up) moves the point along the head's axes as posed, outward
 toward the hand's own side, and `yaw_in` replaces `yaw` with a turn toward the body (in tracking space, mirrored around
-the body's forward), so one recorded placement fits either hand and either handedness. `TAP_MS` (100) and `LONG_PRESS_MS` (1000) are F4VR-CommonFramework's gesture thresholds.
+the body's forward), so one recorded placement fits either hand and either handedness. `TAP_MS` (100) and `LONG_PRESS_MS` (1000) are FO4-CommonFramework's gesture thresholds.
 `turn` changes only how a controller points: it places the hand at the last pose's target for it (else where its wand
 was read, kept in `hands.placed` per physical hand) with the given `pitch` / `yaw`, the other angle unchanged; a role
 costs one handedness call, and a turn before any pose raises `RuntimeError`. `press`, `stick`, `tap` and `long_press`
